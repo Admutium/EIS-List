@@ -1,0 +1,186 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	tray "github.com/energye/systray"
+	wv "github.com/jchv/go-webview2"
+	"golang.org/x/sys/windows"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+//go:embed index.html
+var page string
+
+//go:embed tray.ico
+var icon []byte
+var user = windows.NewLazySystemDLL("user32.dll")
+
+func call(name string, args ...uintptr) uintptr {
+	r, _, _ := user.NewProc(name).Call(args...)
+	return r
+}
+func ptr(s string) uintptr { return uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(s))) }
+func fatal(s string)       { call("MessageBoxW", 0, ptr(s), ptr("ЕИС-Лист"), 16); os.Exit(1) }
+func main() {
+	runtime.LockOSThread()
+	exe, _ := os.Executable()
+	base := filepath.Dir(exe)
+	cache = filepath.Join(os.Getenv("LOCALAPPDATA"), "EIS-List")
+	if e := os.MkdirAll(cache, 0700); e != nil {
+		fatal(e.Error())
+	}
+	if len(os.Args) == 3 && os.Args[1] == "--base" {
+		base = os.Args[2]
+	} else if path := cached(); path != "" {
+		if exec.Command(path, "--base", base).Start() == nil {
+			return
+		}
+	}
+	folder = filepath.Join(base, "Data")
+	if e := os.MkdirAll(file("Backups"), 0755); e != nil {
+		fatal(e.Error())
+	}
+	if e := os.MkdirAll(file("Sessions"), 0755); e != nil {
+		fatal(e.Error())
+	}
+	w := wv.NewWithOptions(wv.WebViewOptions{DataPath: filepath.Join(cache, "Web"), AutoFocus: true, WindowOptions: wv.WindowOptions{IconId: 1, Title: "ЕИС-Лист " + version, Width: 1280, Height: 800, Center: true}})
+	if w == nil {
+		fatal("Требуется Microsoft Edge WebView2 Runtime")
+	}
+	h := uintptr(w.Window())
+	var hide atomic.Bool
+	var prev uintptr
+	prev = call("SetWindowLongPtrW", h, ^uintptr(3), syscall.NewCallback(func(hwnd, msg, wp, lp uintptr) uintptr {
+		if msg == 16 && hide.Load() {
+			call("ShowWindow", hwnd, 0)
+			return 0
+		}
+		return call("CallWindowProcW", prev, hwnd, msg, wp, lp)
+	}))
+	show := func() { w.Dispatch(func() { call("ShowWindow", h, 9); call("SetForegroundWindow", h) }) }
+	host, _ := os.Hostname()
+	session := file("Sessions/" + host + "-" + strconv.Itoa(os.Getpid()) + ".json")
+	defer os.Remove(session)
+	var status atomic.Value
+	status.Store("Проверка GitHub…")
+	check := func() { s := update(); status.Store(s) }
+	go func() {
+		for {
+			check()
+			time.Sleep(6 * time.Hour)
+		}
+	}()
+	w.Bind("native", func(action string, value string) {
+		switch action {
+		case "draft":
+			replace(filepath.Join(cache, "draft.json"), []byte(value))
+		case "remember":
+			replace(filepath.Join(cache, "profile"), []byte(value))
+		case "copy":
+			clipboard(h, value)
+		case "update":
+			status.Store("Проверка GitHub…")
+			go check()
+		case "quit":
+			w.Terminate()
+		case "hide":
+			hide.Store(value == "true")
+		case "mini":
+			if value == "true" {
+				call("SetWindowPos", h, ^uintptr(0), 25, 25, 390, 780, 0)
+			} else {
+				call("SetWindowPos", h, ^uintptr(1), 25, 25, 1280, 800, 0)
+			}
+		case "tip":
+			tray.SetTooltip(value)
+		case "notify":
+			call("FlashWindow", h, 1)
+		}
+	})
+	w.Bind("syncDB", func(id, rev int, change, profile string) {
+		go func() {
+			d, e := transact(rev, change)
+			result := map[string]any{"db": d, "version": version, "update": status.Load(), "host": host, "folder": folder}
+			saved, _ := os.ReadFile(filepath.Join(cache, "profile"))
+			result["remember"], _ = strconv.Atoi(string(saved))
+			if rev < 0 {
+				draft, _ := os.ReadFile(filepath.Join(cache, "draft.json"))
+				result["draft"] = string(draft)
+			}
+			if e != nil {
+				result["error"] = e.Error()
+			} else {
+				if profile != "" {
+					p, _ := json.Marshal([]string{host, profile})
+					replace(session, p)
+				} else {
+					os.Remove(session)
+				}
+				var online [][]string
+				entries, _ := os.ReadDir(file("Sessions"))
+				for _, entry := range entries {
+					if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) < 30*time.Second {
+						b, _ := os.ReadFile(file("Sessions/" + entry.Name()))
+						var pair []string
+						if json.Unmarshal(b, &pair) == nil && len(pair) == 2 {
+							online = append(online, pair)
+						}
+					}
+				}
+				result["online"] = online
+				if st, err := os.Stat(file("journal.json")); err == nil {
+					result["size"] = st.Size()
+				}
+			}
+			b, _ := json.Marshal(result)
+			w.Dispatch(func() { w.Eval("receive(" + strconv.Itoa(id) + "," + string(b) + ")") })
+		}()
+	})
+	go func() {
+		runtime.LockOSThread()
+		tray.Run(func() {
+			tray.SetIcon(icon)
+			tray.SetTooltip("ЕИС-Лист")
+			tray.SetOnDClick(func(tray.IMenu) { show() })
+			tray.SetOnRClick(func(m tray.IMenu) { m.ShowMenu() })
+			tray.AddMenuItem("Открыть", "").Click(show)
+			tray.AddMenuItem("Добавить УПД", "").Click(func() { show(); w.Dispatch(func() { w.Eval("openNew()") }) })
+			tray.AddMenuItem("Завершить программу", "").Click(func() { w.Dispatch(w.Terminate) })
+		}, nil)
+	}()
+	w.SetHtml(page)
+	w.Run()
+	tray.Quit()
+}
+
+func clipboard(h uintptr, s string) {
+	data, e := windows.UTF16FromString(s)
+	if e != nil || call("OpenClipboard", h) == 0 {
+		return
+	}
+	defer call("CloseClipboard")
+	k := windows.NewLazySystemDLL("kernel32.dll")
+	mem, _, _ := k.NewProc("GlobalAlloc").Call(2, uintptr(len(data)*2))
+	if mem == 0 {
+		return
+	}
+	p, _, _ := k.NewProc("GlobalLock").Call(mem)
+	if p != 0 {
+		copy(unsafe.Slice((*uint16)(unsafe.Pointer(p)), len(data)), data)
+		k.NewProc("GlobalUnlock").Call(mem)
+		call("EmptyClipboard")
+		if call("SetClipboardData", 13, mem) != 0 {
+			return
+		}
+	}
+	k.NewProc("GlobalFree").Call(mem)
+}

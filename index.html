@@ -1,0 +1,1451 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'"
+  />
+  <title>ЕИС-Лист</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      --bg: #3c4b66;
+      --bar: #273650;
+      --card: #445672;
+      --line: #647793;
+      --text: #f4f7ff;
+      --sub: #ccdaef;
+      --accent: #79ebca;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font:
+        15px "Segoe UI",
+        sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    .light {
+      --bg: #f4f7fc;
+      --bar: #fff;
+      --card: #e5edf8;
+      --line: #adbed3;
+      --text: #1e334e;
+      --sub: #486383;
+      --accent: #007553;
+    }
+    header,
+    footer,
+    .line,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+      flex-wrap: wrap;
+    }
+    header,
+    footer {
+      background: var(--bar);
+    }
+    footer {
+      font-size: 0.87em;
+      padding: 8px 18px;
+      color: var(--sub);
+    }
+    .grow {
+      flex: 1;
+    }
+    button,
+    input,
+    select,
+    textarea,
+    dialog {
+      font: inherit;
+      color: inherit;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 8px 12px;
+      min-width: 0;
+    }
+    button,
+    select,
+    summary,
+    input[type="checkbox"] {
+      cursor: pointer;
+    }
+    button {
+      background: transparent;
+      transition: 0.13s;
+    }
+    button:hover,
+    tr:hover,
+    article:hover {
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+    .primary,
+    .primary:hover {
+      background: #78ecc8;
+      color: #112f32;
+      font-weight: 650;
+      border-color: transparent;
+    }
+    .flat {
+      border-color: transparent;
+      padding: 5px;
+    }
+    .on,
+    .done {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    header .flat {
+      font-weight: 600;
+      font-size: 1.08em;
+    }
+    .on.flat {
+      border: 0;
+      border-bottom: 3px solid;
+      border-radius: 0;
+    }
+    input[type="checkbox"] {
+      accent-color: #74ebc9;
+      width: 17px;
+      height: 17px;
+      vertical-align: middle;
+    }
+    main {
+      overflow: auto;
+      flex: 1;
+    }
+    table {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: 100%;
+      text-align: left;
+    }
+    th,
+    td {
+      padding: 9px 13px;
+      border-bottom: 1px solid var(--line);
+      overflow-wrap: anywhere;
+      max-width: 320px;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--card);
+      cursor: pointer;
+      white-space: nowrap;
+      z-index: 1;
+    }
+    .tight td {
+      padding: 4px 10px;
+    }
+    tr {
+      cursor: pointer;
+    }
+    small,
+    .sub {
+      color: var(--sub);
+    }
+    td small {
+      display: block;
+    }
+    b {
+      font-weight: 600;
+    }
+    .badge {
+      background: #27856f;
+      color: white;
+      padding: 2px 9px;
+      border-radius: 6px;
+    }
+    .group {
+      background: var(--bar);
+      font-weight: bold;
+    }
+    .actions {
+      white-space: nowrap;
+      text-align: right;
+    }
+    .done {
+      padding: 4px 9px;
+    }
+    dialog {
+      background: var(--card);
+      width: min(760px, 96vw);
+      max-height: 94vh;
+      padding: 22px;
+      border-radius: 14px;
+      box-shadow: 0 12px 60px #10203c66;
+    }
+    dialog[open],
+    article {
+      animation: appear 0.14s;
+    }
+    dialog::backdrop {
+      background: #091327aa;
+      backdrop-filter: blur(3px);
+    }
+    @keyframes appear {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+    }
+    .still * {
+      animation: none !important;
+      transition: none !important;
+    }
+    h2 {
+      font-size: 1.32em;
+      margin: 0;
+    }
+    .line {
+      padding: 7px 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 13px;
+      margin: 12px 0;
+    }
+    .grid label > input:not([type="checkbox"]),
+    textarea {
+      display: block;
+      width: 100%;
+      margin-top: 5px;
+    }
+    textarea {
+      resize: vertical;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid var(--line);
+    }
+    .suggest button {
+      display: block;
+      width: 100%;
+      text-align: left;
+    }
+    #notice {
+      position: fixed;
+      bottom: 44px;
+      left: 5%;
+      padding: 14px;
+      background: #153b48;
+      color: white;
+      border-radius: 8px;
+      z-index: 20;
+    }
+    #notice:empty {
+      display: none;
+    }
+    article {
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .mini .wide {
+      display: none;
+    }
+    .mini header,
+    .mini nav {
+      gap: 4px;
+      padding: 6px;
+    }
+    .mini header {
+      font-size: 0.8em;
+    }
+    summary {
+      padding: 10px 0;
+      font-weight: 600;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: inherit;
+    }
+    .error {
+      color: #ffbd83;
+    }
+    #err {
+      white-space: pre-wrap;
+    }
+    input:focus,
+    textarea:focus {
+      outline: 2px solid var(--accent);
+    }
+    @media (max-width: 620px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      dialog {
+        padding: 12px;
+      }
+    }
+  </style>
+  <header>
+    <button
+      class="flat"
+      id="pending"
+      onclick="
+        showAll = false;
+        draw();
+      "
+    >
+      К выгрузке</button
+    ><button
+      class="flat"
+      id="full"
+      onclick="
+        showAll = true;
+        draw();
+      "
+    >
+      Все записи
+    </button>
+    <label
+      ><input id="mine" type="checkbox" onchange="draw()" /> Только мои</label
+    ><span class="grow"></span
+    ><button class="flat wide" id="who" onclick="settings()"></button
+    ><button onclick="miniMode()" title="Мини-режим поверх окон">◩</button
+    ><button onclick="settings()" title="Настройки">⚙</button
+    ><button class="primary" onclick="openNew()">＋ Новая запись</button>
+  </header>
+  <nav>
+    <input
+      class="grow"
+      type="search"
+      placeholder="Поиск по УПД, ЛПУ, контракту…"
+      id="q"
+      oninput="draw()"
+    /><select id="firm" class="wide" onchange="draw()"></select
+    ><select id="group" class="wide" onchange="draw()"></select
+    ><button class="wide" onclick="filters()">Фильтры</button
+    ><button onclick="resetFilters()" title="Сбросить фильтры">↺</button>
+  </nav>
+  <main id="list"></main>
+  <footer>
+    <span id="state">Подключение…</span><span class="grow" id="count"></span
+    ><button class="flat" onclick="help()">F1 Справка</button>
+  </footer>
+  <div id="notice"></div>
+  <dialog id="panel"></dialog>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      esc = (v) =>
+        String(v ?? "").replace(
+          /[&<>"']/g,
+          (c) => "&#" + c.charCodeAt(0) + ";",
+        ),
+      check = (v) => (v ? " checked" : ""),
+      val = (id) => $(id).value.trim(),
+      flag = (id) => $(id).checked;
+    const date = (t) =>
+        new Date(t).toLocaleString("ru-RU", {
+          dateStyle: "short",
+          timeStyle: "short",
+        }),
+      today = () => new Date().toLocaleDateString("sv-SE");
+    const labels = {
+      created: "Добавлено",
+      num: "УПД",
+      firm: "Фирма",
+      lpu: "ЛПУ",
+      subject: "Предмет",
+      contract: "Контракт",
+      manager: "Менеджер",
+      author: "Добавил",
+      by: "Выгрузил",
+      when: "Время выгрузки",
+      day: "Дата",
+      urgent: "Приоритет",
+      close: "Закрытие",
+      joint: "Совместная закупка",
+      central: "Ц",
+      comment: "Комментарий",
+    };
+    let draft = null;
+    let db,
+      rev = -1,
+      uid = 0,
+      epoch,
+      personal,
+      meta = {},
+      showAll = false,
+      mini = false,
+      sort = "created",
+      dir = 1,
+      filter = {},
+      selected = 0,
+      busy = false,
+      timer,
+      seq = 0,
+      callbacks = {},
+      collapsed = new Set(),
+      last = 0;
+    const me = () => db.users[uid - 1],
+      nameOf = (i) => db.users[i - 1]?.name || "",
+      row = (i) => db.rows[i - 1],
+      options = (a, v) =>
+        a
+          .map(
+            (x) =>
+              "<option " +
+              (x === v ? "selected" : "") +
+              ">" +
+              esc(x) +
+              "</option>",
+          )
+          .join("");
+    function receive(id, result) {
+      callbacks[id]?.(result);
+      delete callbacks[id];
+    }
+    function request(change = "") {
+      return new Promise((resolve) => {
+        callbacks[++seq] = resolve;
+        syncDB(seq, rev, change, uid ? nameOf(uid) : "");
+      });
+    }
+    function error(s) {
+      if ($("panel").open) $("err").textContent = String(s);
+      else toast(esc(s));
+    }
+    function toast(s) {
+      clearTimeout(timer);
+      $("notice").innerHTML = s;
+      timer = setTimeout(() => ($("notice").textContent = ""), 7000);
+    }
+    function modal(title, html, save) {
+      $("panel").oninput = null;
+      $("panel").innerHTML =
+        "<div class=line><h2 class=grow>" +
+        esc(title) +
+        '</h2><button class=flat onclick="dismiss()">✕</button></div><hr>' +
+        html +
+        "<div class=error id=err></div>";
+      $("panel").onsave = save;
+      if (!$("panel").open) $("panel").showModal();
+    }
+    function dismiss() {
+      if (uid) $("panel").close();
+      else login();
+    }
+    $("panel").oncancel = (e) => {
+      if (!uid) e.preventDefault();
+    };
+    async function poll() {
+      if (busy) return;
+      busy = true;
+      try {
+        let r = await request();
+        if (r.error) throw r.error;
+        if (r.draft)
+          try {
+            draft = JSON.parse(r.draft);
+          } catch {}
+        meta = r;
+        $("state").textContent =
+          "● Синхронизировано · В сети " + (r.online || []).length;
+        if (r.db.Data) {
+          db = r.db.Data;
+          rev = r.db.Rev;
+          if (uid && (epoch !== db.epoch || personal !== me()?.epoch)) {
+            native("quit", "");
+            return;
+          }
+          if (uid) {
+            let n = db.rows.length - last;
+            if (n > 0 && me().notify) {
+              native("notify", "");
+              toast("Новых УПД: " + n);
+            }
+            last = db.rows.length;
+            draw();
+          } else if (!$("panel").open) {
+            if (db.users[r.remember - 1]) enter(r.remember);
+            else login();
+          }
+        }
+      } catch (e) {
+        $("state").textContent = "⚠ Нет связи · " + e;
+      } finally {
+        busy = false;
+      }
+    }
+    async function commit(fn, after) {
+      if (busy) {
+        error("Идёт синхронизация. Повторите через секунду");
+        return;
+      }
+      busy = true;
+      try {
+        let next = structuredClone(db);
+        fn(next);
+        let r = await request(JSON.stringify(next));
+        if (r.error) throw r.error;
+        db = next;
+        rev = r.db.Rev;
+        last = db.rows.length;
+        $("panel").close();
+        if (uid) draw();
+        after?.();
+      } catch (e) {
+        error(e);
+      } finally {
+        busy = false;
+      }
+    }
+    function login() {
+      modal(
+        "Выберите профиль",
+        db.users
+          .map(
+            (u) =>
+              '<button class=line onclick="enter(' +
+              u.id +
+              ')">' +
+              esc(u.name) +
+              " · #" +
+              u.id +
+              "</button>",
+          )
+          .join("") +
+          '<p><label><input id=remember type=checkbox checked> Запомнить на этом ПК</label></p><hr><p>Новый профиль · укажите имя и фамилию</p><input id=newName placeholder="Имя Фамилия"> <button class=primary onclick="createUser()">Создать профиль</button>',
+      );
+    }
+    function createUser() {
+      let name = val("newName"),
+        id = db.users.length + 1;
+      if (!name || db.users.some((x) => x.name === name))
+        return error("Введите новое имя");
+      let remember = flag("remember");
+      commit(
+        (d) =>
+          d.users.push({
+            id,
+            name,
+            epoch: 0,
+            mine: id !== 1,
+            notify: id === 1,
+            scale: 100,
+            tray: true,
+          }),
+        () => enter(id, remember),
+      );
+    }
+    function enter(id, remember = $("remember")?.checked ?? true) {
+      uid = id;
+      epoch = db.epoch;
+      personal = me().epoch;
+      last = db.rows.length;
+      native("remember", remember ? String(id) : "0");
+      $("panel").close();
+      showAll = false;
+      $("mine").checked = me().mine;
+      resetFilters();
+      $("group").value = me().group || "";
+      sort = me().sort || "created";
+      dir = me().dir || 1;
+      draw();
+    }
+    function normalize(s) {
+      return String(s ?? "")
+        .toLowerCase()
+        .replaceAll("ё", "е")
+        .replace(/[^а-яa-z0-9]/g, "");
+    }
+    function matches(text, query) {
+      let t = normalize(text),
+        x = normalize(query);
+      if (t.includes(x)) return true;
+      let j = 0;
+      for (let c of t) if (c === x[j]) j++;
+      return j === x.length;
+    }
+    function dict(k) {
+      let a = [...(db.extra?.[k] || []), ...db.rows.map((r) => r[k])].filter(
+        (x) => x && !db.hidden.includes(k + "|" + x),
+      );
+      let freq = new Map();
+      for (let x of a) freq.set(x, (freq.get(x) || 0) + 1);
+      return [...freq.keys()].sort((a, b) => freq.get(b) - freq.get(a));
+    }
+    function get(r, k) {
+      return ["author", "by"].includes(k) ? nameOf(r[k]) : (r[k] ?? "");
+    }
+    const contract = (r) =>
+      r.contract + (r.central ? " Ц" : "") + (r.joint ? " · Совм." : "");
+    function resizeColumn(event, k) {
+      event.stopPropagation();
+      event.preventDefault();
+      let cell = event.target.parentNode,
+        x = event.clientX,
+        w = cell.offsetWidth;
+      document.onmousemove = (e) => {
+        cell.style.width = cell.style.minWidth =
+          Math.max(55, w + e.clientX - x) + "px";
+      };
+      document.onmouseup = () => {
+        document.onmousemove = document.onmouseup = null;
+        let width = cell.offsetWidth;
+        commit((d) => {
+          let u = d.users[uid - 1];
+          u.widths ??= {};
+          u.widths[k] = width;
+        });
+      };
+    }
+    function draw() {
+      if (!uid) return;
+      let u = me();
+      native("hide", String(u.tray));
+      document.body.className =
+        ["light", "tight", "still"].filter((k) => u[k]).join(" ") +
+        (mini ? " mini" : "");
+      document.body.style.zoom = u.scale + "%";
+      document.body.style.height = 10000 / u.scale + "vh";
+      $("who").textContent = u.name + " ▾";
+      let f = val("firm");
+      $("firm").innerHTML = options(
+        ["Все фирмы", ...new Set(db.rows.map((r) => r.firm))],
+        f,
+      );
+      let rows = db.rows.filter(
+        (r) => !r.deleted && (!flag("mine") || r.people.includes(uid)),
+      );
+      $("pending").textContent =
+        "К выгрузке  " + rows.filter((r) => !r.by).length;
+      $("full").textContent = "Все записи  " + rows.length;
+      $("pending").classList.toggle("on", !showAll);
+      $("full").classList.toggle("on", showAll);
+      let query = val("q");
+      rows = rows.filter(
+        (r) =>
+          (showAll || !r.by) &&
+          (!$("firm").selectedIndex || r.firm === val("firm")) &&
+          (!filter.mine || r.by === uid) &&
+          (!filter.from || r.day >= filter.from) &&
+          (!filter.to || r.day <= filter.to) &&
+          ["urgent", "close", "joint", "central", "by", "comment"].every(
+            (k) => !filter[k] || r[k],
+          ) &&
+          ["author", "manager", "lpu"].every(
+            (k) => !filter[k] || matches(get(r, k), filter[k]),
+          ) &&
+          (!query ||
+            [
+              r.num,
+              r.firm,
+              r.lpu,
+              db.aliases[r.lpu],
+              r.manager,
+              r.subject,
+              r.comment,
+              contract(r),
+              nameOf(r.author),
+              nameOf(r.by),
+            ].some((x) => matches(x, query))),
+      );
+      let g = val("group"),
+        compare = (a, b, k) =>
+          String(get(a, k)).localeCompare(String(get(b, k)), "ru", {
+            numeric: true,
+          });
+      rows.sort(
+        (a, b) =>
+          (g && compare(a, b, g)) || dir * compare(a, b, sort) || a.id - b.id,
+      );
+      let cols = (
+        u.columns || [
+          "created",
+          "num",
+          "firm",
+          "lpu",
+          "contract",
+          "manager",
+          "author",
+        ]
+      ).filter((k) => labels[k]);
+      if (showAll) cols = [...new Set([...cols, "by", "when"])];
+      let html = mini
+        ? ""
+        : "<table><thead><tr>" +
+          cols
+            .map(
+              (k) =>
+                '<th style="min-width:' +
+                (u.widths?.[k] || 0) +
+                'px" onclick="order(\'' +
+                k +
+                "')\">" +
+                labels[k] +
+                (sort === k ? (dir === 1 ? " ↑" : " ↓") : "") +
+                '<i style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;border-right:1px solid var(--line)" onclick="event.stopPropagation()" onmousedown="resizeColumn(event,\'' +
+                k +
+                "')\"></i></th>",
+            )
+            .join("") +
+          "<th></th></tr></thead><tbody>";
+      let groups = new Map();
+      for (let r of rows) {
+        let key = get(r, g) || "Без значения";
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(r);
+      }
+      for (let [key, items] of groups) {
+        if (g && !mini) {
+          html +=
+            '<tr class=group onclick="collapse(this.dataset.key)" data-key="' +
+            esc(key) +
+            '"><td colspan=20>' +
+            (collapsed.has(key) ? "▸ " : "▾ ") +
+            esc(key) +
+            " · " +
+            items.length +
+            "</td></tr>";
+          if (collapsed.has(key)) continue;
+        }
+        for (let r of items) {
+          let i = r.id,
+            icons =
+              (r.urgent ? " 🚩" : "") +
+              (r.close ? " 🔒" : "") +
+              (r.comment ? " 💬" : "") +
+              (r.notes[uid] ? " 📝" : "") +
+              (r.changed ? " ⚠" : "");
+          let actions =
+            '<button class=done onclick="event.stopPropagation();toggle(' +
+            i +
+            ')">' +
+            (r.by ? "↶ Вернуть" : "✓ Выгружено") +
+            '</button> <button class=flat onclick="event.stopPropagation();more(' +
+            i +
+            ')">•••</button>';
+          let copy = (k) =>
+            '<button class=flat title="Скопировать" onclick="event.stopPropagation();copyValue(' +
+            i +
+            ",'" +
+            k +
+            "')\">" +
+            esc(k === "contract" ? contract(r) : r[k]) +
+            " ⧉</button>";
+          if (mini) {
+            html +=
+              '<article onclick="edit(' +
+              i +
+              ')"><b>' +
+              esc(r.firm) +
+              " · " +
+              copy("num") +
+              icons +
+              "</b><br>" +
+              esc(r.lpu) +
+              " " +
+              copy("contract") +
+              "<p>" +
+              esc(r.comment) +
+              "</p>" +
+              actions +
+              "</article>";
+            continue;
+          }
+          html +=
+            '<tr title="' +
+            esc(r.comment) +
+            '" onclick="edit(' +
+            i +
+            ')" onmouseenter="selected=' +
+            i +
+            '">' +
+            cols
+              .map(
+                (k) =>
+                  "<td>" +
+                  (k === "num"
+                    ? copy(k) + icons
+                    : k === "contract"
+                      ? copy(k)
+                      : k === "firm"
+                        ? "<b class=badge>" + esc(r.firm) + "</b>"
+                        : k === "lpu"
+                          ? "<b>" +
+                            esc(r.lpu || "ЛПУ не указано") +
+                            "</b><small>" +
+                            esc(r.subject) +
+                            "</small>"
+                          : k === "created" || k === "when"
+                            ? r[k]
+                              ? date(r[k])
+                              : ""
+                            : esc(get(r, k))) +
+                  "</td>",
+              )
+              .join("") +
+            "<td class=actions>" +
+            actions +
+            "</td></tr>";
+        }
+      }
+      $("list").innerHTML = rows.length
+        ? html + (mini ? "" : "</tbody></table>")
+        : "<center><h3>Нет записей</h3>Добавьте УПД или измените фильтры</center>";
+      $("count").textContent =
+        "Показано " +
+        rows.length +
+        " · Срочных " +
+        rows.filter((r) => r.urgent).length;
+      native(
+        "tip",
+        "ЕИС-Лист · К выгрузке " +
+          db.rows.filter((r) => !r.by && !r.deleted).length,
+      );
+    }
+    function order(k) {
+      dir = k === sort ? -dir : 1;
+      sort = k;
+      draw();
+    }
+    function collapse(k) {
+      if (collapsed.has(k)) collapsed.delete(k);
+      else collapsed.add(k);
+      draw();
+    }
+    function resetFilters() {
+      filter = {};
+      $("q").value = "";
+      $("firm").selectedIndex = 0;
+      $("group").selectedIndex = 0;
+      draw();
+    }
+    function miniMode() {
+      mini = !mini;
+      native("mini", String(mini));
+      draw();
+    }
+    function copyValue(i, k) {
+      native("copy", row(i)[k]);
+      toast("Скопировано");
+    }
+    function field(k, title, v = "", type = "text") {
+      return (
+        "<label>" +
+        title +
+        '<input type="' +
+        type +
+        '" id="' +
+        k +
+        '" value="' +
+        esc(v) +
+        '"></label>'
+      );
+    }
+    function box(k, title, v) {
+      return (
+        '<label><input id="' +
+        k +
+        '" type=checkbox' +
+        check(v) +
+        "> " +
+        title +
+        "</label>"
+      );
+    }
+    function buttons(fn = "saveForm", title = "Сохранить · Ctrl ↵") {
+      return (
+        "<hr><div class=line><small class=grow>" +
+        esc(me().name) +
+        '</small><button onclick="dismiss()">Отмена</button><button class=primary onclick="' +
+        fn +
+        '()">' +
+        title +
+        "</button></div>"
+      );
+    }
+    function saveForm() {
+      $("panel").onsave?.();
+    }
+    function suggest(k) {
+      let x = val(k),
+        a = dict(k.slice(1)).filter((v) =>
+          matches(v + " " + (k === "elpu" ? db.aliases[v] || "" : ""), x),
+        );
+      let num = x.match(/\d+/)?.[0];
+      if (num)
+        a.sort(
+          (s, t) =>
+            Number((t.match(/\d+/g) || []).includes(num)) -
+            Number((s.match(/\d+/g) || []).includes(num)),
+        );
+      $(k + "List").innerHTML = a
+        .slice(0, 6)
+        .map(
+          (v) =>
+            '<button type=button tabindex=-1 onmousedown="event.preventDefault()" onclick="$(\'' +
+            k +
+            "').value=this.textContent;this.parentNode.innerHTML=''\">" +
+            esc(v) +
+            "</button>",
+        )
+        .join("");
+    }
+    function saveDraft() {
+      if (!$("enum")) return;
+      let fields = {};
+      for (let el of $("panel").querySelectorAll("input,textarea"))
+        fields[el.id] = el.type === "checkbox" ? el.checked : el.value;
+      draft = { uid, fields };
+      native("draft", JSON.stringify(draft));
+    }
+    function restoreDraft() {
+      edit(0);
+      for (let [k, v] of Object.entries(draft.fields)) {
+        let el = $(k);
+        if (el && $("panel").contains(el)) {
+          if (el.type === "checkbox") el.checked = v;
+          else el.value = v;
+        }
+      }
+    }
+    function openNew() {
+      if (uid && !$("panel").open) edit(0);
+    }
+    function edit(i, clone = false) {
+      let again = false;
+      let old = row(i),
+        r = old || {},
+        fresh = !i || clone;
+      let inp = (k) =>
+        "<div>" +
+        field(
+          "e" + k,
+          labels[k] + (k === "firm" || k === "num" ? " *" : ""),
+          k === "num" && fresh
+            ? ""
+            : (r[k] ?? (k === "firm" ? me().firm || "" : "")),
+        ) +
+        '<div class=suggest id="e' +
+        k +
+        'List"></div></div>';
+      modal(
+        fresh ? "Новая запись" : "УПД № " + r.num,
+        "<div class=grid>" +
+          inp("num") +
+          inp("firm") +
+          field(
+            "day",
+            "Дата · двойной щелчок",
+            fresh ? today() : r.day,
+            "date",
+          ) +
+          inp("lpu") +
+          inp("subject") +
+          inp("manager") +
+          inp("contract") +
+          "<div class=line>" +
+          box("central", "Ц", r.central) +
+          box("joint", "Совместная закупка", r.joint) +
+          "</div></div><div class=line>" +
+          box("urgent", "🚩 Высокий приоритет", !fresh && r.urgent) +
+          box("close", "🔒 Закрытие контракта", !fresh && r.close) +
+          '</div><button id=commonTab class=on onclick="tab(false)">Общий</button> <button id=personalTab onclick="tab(true)">Личный</button><div id=shared><textarea id=comment placeholder="Комментарий для коллег">' +
+          esc(fresh ? "" : r.comment) +
+          '</textarea></div><div hidden id=privateNote><textarea id=note placeholder="Заметка профиля">' +
+          esc(fresh ? "" : r.notes[uid]) +
+          "</textarea></div>" +
+          (!fresh
+            ? "<p>Добавил " +
+              esc(nameOf(r.author)) +
+              " · " +
+              date(r.created) +
+              ' <button onclick="more(' +
+              i +
+              ')">История и действия</button></p>'
+            : "") +
+          buttons(),
+        () => {
+          let v = { day: val("day"), comment: val("comment") };
+          for (let k of [
+            "num",
+            "firm",
+            "lpu",
+            "subject",
+            "manager",
+            "contract",
+          ])
+            v[k] = val("e" + k);
+          for (let k of ["central", "joint", "urgent", "close"]) v[k] = flag(k);
+          if (!v.num || !v.firm || !v.day)
+            return error("Укажите номер УПД, фирму и дату");
+          if (v.contract && !/^\d{5}$/.test(v.contract))
+            return error("Введите пять цифр контракта");
+          if (!v.lpu && (fresh || r.lpu) && !confirm("Сохранить без ЛПУ?"))
+            return;
+          let dup = db.rows.find(
+            (t) =>
+              !t.deleted &&
+              (fresh || t.id !== i) &&
+              t.day.slice(0, 4) === v.day.slice(0, 4) &&
+              t.firm.toLowerCase() === v.firm.toLowerCase() &&
+              t.num.toLowerCase() === v.num.toLowerCase(),
+          );
+          if (
+            dup &&
+            (fresh ||
+              v.num !== r.num ||
+              v.firm !== r.firm ||
+              v.day !== r.day) &&
+            !confirm(
+              "Возможный дубль УПД " +
+                dup.num +
+                " · " +
+                dup.firm +
+                " · " +
+                dup.day +
+                " · " +
+                dup.lpu +
+                " · " +
+                (dup.by ? "выгружен" : "в очереди") +
+                ". Всё равно сохранить?",
+            )
+          )
+            return;
+          commit(
+            (d) => {
+              let t = fresh
+                ? {
+                    id: d.rows.length + 1,
+                    created: Date.now(),
+                    author: uid,
+                    people: [],
+                    history: [],
+                    notes: {},
+                  }
+                : d.rows[i - 1];
+              if (!fresh && t.history.length !== r.history.length)
+                throw "Коллега изменил запись. Сверьте данные и откройте её заново.";
+              let changes = Object.keys(v)
+                .filter((k) => t[k] !== v[k])
+                .map((k) => labels[k] + " " + (t[k] ?? "") + " → " + v[k]);
+              if (!fresh && t.by && changes.length) t.changed = true;
+              Object.assign(t, v);
+              t.notes[uid] = val("note");
+              log(
+                t,
+                fresh
+                  ? "Создано · " + changes.join(", ")
+                  : changes.join(", ") || "Сохранено",
+              );
+              if (fresh) d.rows.push(t);
+              d.users[uid - 1].firm = v.firm;
+            },
+            () => {
+              if (fresh) {
+                draft = null;
+                native("draft", "");
+              }
+              if (again) {
+                edit(0);
+                return;
+              }
+              toast(
+                'УПД сохранён · <button onclick="edit(0)">Добавить ещё</button>',
+              );
+            },
+          );
+        },
+      );
+      $("day").readOnly = true;
+      $("day").ondblclick = () => {
+        $("day").readOnly = false;
+        $("day").showPicker?.();
+      };
+      for (let k of ["firm", "lpu", "manager"]) {
+        let el = $("e" + k);
+        el.onfocus = el.oninput = () => suggest("e" + k);
+        el.onblur = () => ($("e" + k + "List").innerHTML = "");
+      }
+      $("econtract").oninput = (e) => {
+        let m = e.target.value.trim().match(/^08592000011260(\d{5})0001$/);
+        if (m) e.target.value = m[1];
+      };
+      $("enum").focus();
+      if (fresh) {
+        $("panel")
+          .querySelector(".primary")
+          .insertAdjacentHTML(
+            "beforebegin",
+            "<button id=again>Сохранить и добавить ещё</button>",
+          );
+        $("again").onclick = () => {
+          again = true;
+          saveForm();
+        };
+        $("panel").oninput = saveDraft;
+        if (draft?.uid === uid)
+          $("panel").insertAdjacentHTML(
+            "beforeend",
+            '<button onclick="restoreDraft()">Восстановить черновик с этого ПК</button>',
+          );
+      }
+    }
+    function tab(p) {
+      $("shared").hidden = p;
+      $("privateNote").hidden = !p;
+      $("commonTab").classList.toggle("on", !p);
+      $("personalTab").classList.toggle("on", p);
+    }
+    function log(t, text) {
+      t.history.push(date(Date.now()) + " · " + nameOf(uid) + " · " + text);
+      if (!t.people.includes(uid)) t.people.push(uid);
+    }
+    function change(i, k) {
+      commit((d) => {
+        let t = d.rows[i - 1];
+        t[k] = !t[k];
+        log(t, (labels[k] || "Удаление") + " " + (t[k] ? "✓" : "—"));
+      });
+    }
+    function toggle(i) {
+      let done = !!row(i).by;
+      commit(
+        (d) => {
+          let t = d.rows[i - 1];
+          t.by = done ? 0 : uid;
+          t.when = done ? 0 : Date.now();
+          t.changed = false;
+          log(t, done ? "Отмена выгрузки" : "Выгружено");
+        },
+        () => {
+          let n = row(i).history.length;
+          toast(
+            (done ? "Возвращено" : "Выгружено") +
+              " · " +
+              esc(row(i).num) +
+              ' <button onclick="if(row(' +
+              i +
+              ").history.length===" +
+              n +
+              ")toggle(" +
+              i +
+              ')">Отменить</button>',
+          );
+        },
+      );
+    }
+    function more(i) {
+      let r = row(i);
+      modal(
+        "УПД " + r.num + " · " + r.firm,
+        `<div class=line><button onclick="edit(${i})">Изменить</button><button onclick="edit(${i},true)">На основании</button><button onclick="change(${i},'urgent')">🚩 Приоритет ±</button><button onclick="change(${i},'close')">🔒 Закрытие ±</button><button onclick="if(confirm('В корзину?'))change(${i},'deleted')">В корзину</button></div><h3>История</h3><pre>${esc([...r.history].reverse().join("\n\n"))}</pre>`,
+      );
+    }
+    function filters() {
+      modal(
+        "Фильтры",
+        "<div class=grid>" +
+          field("from", "С", filter.from, "date") +
+          field("to", "По", filter.to, "date") +
+          ["author", "manager", "lpu"]
+            .map((k) => field("f" + k, labels[k], filter[k]))
+            .join("") +
+          ["urgent", "close", "joint", "central", "comment", "by", "mine"]
+            .map((k) =>
+              box(
+                "f" + k,
+                k === "mine"
+                  ? "Выгруженные мной"
+                  : k === "by"
+                    ? "Выгруженные"
+                    : labels[k],
+                filter[k],
+              ),
+            )
+            .join("") +
+          "</div>" +
+          buttons("saveForm", "Применить"),
+        () => {
+          filter = { from: val("from"), to: val("to") };
+          for (let k of ["author", "manager", "lpu"]) filter[k] = val("f" + k);
+          for (let k of [
+            "urgent",
+            "close",
+            "joint",
+            "central",
+            "comment",
+            "by",
+            "mine",
+          ])
+            filter[k] = flag("f" + k);
+          if (filter.by || filter.mine) showAll = true;
+          dismiss();
+          draw();
+        },
+      );
+    }
+    function settings() {
+      let u = me();
+      native("hide", String(u.tray));
+      modal(
+        "Настройки · #" + uid + (uid === 1 ? " · Администратор" : ""),
+        "<div class=grid>" +
+          field("uname", "Имя и фамилия", u.name) +
+          field("scale", "Масштаб, % · 75–175", u.scale, "number") +
+          Object.entries({
+            light: "Светлая тема",
+            tight: "Компактные строки",
+            still: "Без анимаций",
+            tray: "Крестик сворачивает в трей",
+            notify: "Уведомления о новых УПД",
+            startMine: "Только мои при запуске",
+          })
+            .map(([k, t]) => box(k, t, k === "startMine" ? u.mine : u[k]))
+            .join("") +
+          "</div><details><summary>Столбцы и порядок</summary>" +
+          field(
+            "cols",
+            "Ключи через запятую · " +
+              Object.keys(labels).slice(0, 11).join(", "),
+            (
+              u.columns || [
+                "created",
+                "num",
+                "firm",
+                "lpu",
+                "contract",
+                "manager",
+                "author",
+              ]
+            ).join(", "),
+          ) +
+          "</details><small>Сохранится также текущая сортировка и группировка</small>" +
+          buttons() +
+          '<div class=line><button onclick="switchUser()">Сменить профиль</button><button onclick="directories()">Справочники</button><button onclick="sessions()">Сеансы</button><button onclick="help()">F1 Справка</button><button onclick="native(\'quit\',\'\')">Выход</button></div>' +
+          "<details><summary>База и обновления · " +
+          meta.version +
+          "</summary><p>" +
+          esc(meta.folder) +
+          " · " +
+          ((meta.size || 0) / 1024).toFixed(1) +
+          " КБ · " +
+          db.rows.length +
+          " УПД</p><p>" +
+          esc(meta.update) +
+          "</p><button onclick=\"native('update','');dismiss();toast('Проверка запущена')\">Проверить GitHub</button> " +
+          (uid === 1
+            ? '<button onclick="backup()">Создать копию</button><h4>Корзина</h4>' +
+              db.rows
+                .filter((t) => t.deleted)
+                .map(
+                  (t) =>
+                    '<button onclick="change(' +
+                    t.id +
+                    ",'deleted')\">Восстановить " +
+                    esc(t.num) +
+                    "</button>",
+                )
+                .join("")
+            : "") +
+          "</details>",
+        () => {
+          let columns = [
+            ...new Set(
+              val("cols")
+                .split(",")
+                .map((x) => x.trim())
+                .filter((k) => Object.keys(labels).slice(0, 11).includes(k)),
+            ),
+          ];
+          if (!columns.length || !val("uname"))
+            return error("Проверьте имя и столбцы");
+          commit((d) => {
+            let t = d.users[uid - 1];
+            Object.assign(t, {
+              name: val("uname"),
+              scale: Math.min(175, Math.max(75, +val("scale"))),
+              mine: flag("startMine"),
+              group: val("group"),
+              sort,
+              dir,
+              columns,
+            });
+            for (let k of ["light", "tight", "still", "tray", "notify"])
+              t[k] = flag(k);
+          });
+        },
+      );
+    }
+    function switchUser() {
+      native("remember", "0");
+      native("hide", "false");
+      uid = 0;
+      $("list").innerHTML = "";
+      $("who").textContent = "";
+      login();
+    }
+    async function backup() {
+      let r = await request("backup");
+      error(r.error || "Копия создана");
+    }
+    function sessions() {
+      modal(
+        "Сеансы",
+        (meta.online || [])
+          .map((a) => "<p>" + esc(a.join(" · ")) + "</p>")
+          .join("") +
+          '<button onclick="kick(false)">Завершить все мои сеансы</button> ' +
+          (uid === 1
+            ? '<button onclick="kick(true)">Завершить все сеансы программы</button>'
+            : ""),
+      );
+    }
+    function kick(everyone) {
+      if (
+        confirm(
+          "Закрыть сеансы, включая текущий? Несохранённые изменения могут пропасть.",
+        )
+      )
+        commit(
+          (d) => {
+            if (everyone && uid === 1) d.epoch++;
+            else d.users[uid - 1].epoch++;
+          },
+          () => native("quit", ""),
+        );
+    }
+    function directories() {
+      modal(
+        "Справочники",
+        ["firm", "lpu", "manager"]
+          .map(
+            (k) =>
+              "<details><summary>" +
+              labels[k] +
+              "</summary><button onclick=\"addItem('" +
+              k +
+              "')\">＋ Добавить</button>" +
+              dict(k)
+                .map(
+                  (v, j) =>
+                    "<p>" +
+                    esc(v) +
+                    " " +
+                    (uid === 1
+                      ? "<button onclick=\"manage('" +
+                        k +
+                        "'," +
+                        j +
+                        ',false)">Объединить / изменить</button> <button onclick="manage(\'' +
+                        k +
+                        "'," +
+                        j +
+                        ',true)">Скрыть</button>'
+                      : "") +
+                    "</p>",
+                )
+                .join("") +
+              "</details>",
+          )
+          .join(""),
+      );
+    }
+    function addItem(k) {
+      modal(
+        "Добавить · " + labels[k],
+        field("item", "Название") +
+          (k === "lpu" ? field("alias", "Сокращения") : "") +
+          buttons(),
+        () => {
+          let x = val("item");
+          if (!x) return;
+          commit((d) => {
+            d.extra ??= {};
+            (d.extra[k] ??= []).push(x);
+            d.hidden = d.hidden.filter((h) => h !== k + "|" + x);
+            if (k === "lpu") d.aliases[x] = val("alias");
+          }, directories);
+        },
+      );
+    }
+    function manage(k, j, hide) {
+      let x = dict(k)[j];
+      modal(
+        x,
+        hide
+          ? "Скрыть из подсказок? Старые документы сохранятся."
+          : field("item", "Новое или существующее название", x),
+        () => {},
+      );
+      $("panel").insertAdjacentHTML(
+        "beforeend",
+        buttons("saveForm", "Подтвердить"),
+      );
+      $("panel").onsave = () => {
+        let y = hide ? "" : val("item");
+        if (!hide && (!y || y === x)) return;
+        commit((d) => {
+          d.hidden.push(k + "|" + x);
+          if (y) {
+            d.extra ??= {};
+            (d.extra[k] ??= []).push(y);
+            for (let t of d.rows)
+              if (t[k] === x) {
+                t[k] = y;
+                log(t, x + " → " + y);
+              }
+          }
+          if (k === "firm") for (let u of d.users) if (u.firm === x) u.firm = y;
+        }, directories);
+      };
+    }
+    function help() {
+      modal(
+        "Горячие клавиши",
+        "<pre>F1    Справка\nCtrl + N    Новая запись\nCtrl + Enter    Сохранить\nCtrl + Shift + Enter    Сохранить и добавить ещё\nTab / Shift + Tab    Переход по полям\nCtrl + F    Поиск\nCtrl + M    Только мои\nCtrl + 1 / 2    Очередь / все записи\nCtrl + ,    Настройки\nF5    Обновить\nEsc    Закрыть форму\nCtrl + Q    Выход\n\nНаведите мышь на строку\nF2    Изменить\nCtrl + D    Создать на основании\nCtrl + H    История</pre>",
+      );
+    }
+    document.onkeydown = (e) => {
+      let c = e.ctrlKey,
+        k = e.code;
+      if (!uid) return;
+      if (c && k === "Enter" && $("panel").open) {
+        e.preventDefault();
+        if (e.shiftKey && $("again")) $("again").click();
+        else saveForm();
+        return;
+      }
+      if ($("panel").open) return;
+      let fn =
+        { F1: help, F2: () => selected && edit(selected), F5: poll }[k] ||
+        (c &&
+          {
+            KeyN: openNew,
+            KeyF: () => $("q").focus(),
+            KeyM: () => $("mine").click(),
+            Digit1: () => $("pending").click(),
+            Digit2: () => $("full").click(),
+            Comma: settings,
+            KeyQ: () => native("quit", ""),
+            KeyD: () => selected && edit(selected, true),
+            KeyH: () => selected && more(selected),
+          }[k]);
+      if (fn) {
+        e.preventDefault();
+        fn();
+      }
+    };
+    $("group").innerHTML =
+      '<option value="">Без группировки</option>' +
+      ["firm", "day", "manager", "lpu", "author", "contract"]
+        .map((k) => '<option value="' + k + '">' + labels[k] + "</option>")
+        .join("");
+    document.ondrop = document.ondragover = (e) => e.preventDefault();
+    poll();
+    setInterval(poll, 3500);
+  </script>
+</html>
