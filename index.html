@@ -197,7 +197,37 @@
         transform: translateY(4px);
       }
     }
-    .still * {
+    .priority {
+      display: inline-block;
+      width: 1.15em;
+      height: 1.15em;
+      vertical-align: -0.2em;
+      color: #ff9087;
+    }
+    .light .priority {
+      color: #b93d43;
+    }
+    .uploaded {
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+    }
+    .uploaded td:first-child,
+    article.uploaded {
+      box-shadow: inset 4px 0 var(--accent);
+    }
+    .status {
+      color: var(--accent);
+      font-weight: 600;
+      margin-right: 8px;
+    }
+    .uploaded .done {
+      border-color: var(--line);
+      color: var(--sub);
+    }
+    #theme {
+      font-size: 1.2em;
+      line-height: 1;
+    }
+    body:not(.animated) * {
       animation: none !important;
       transition: none !important;
     }
@@ -314,6 +344,7 @@
     ><button class="flat wide" id="who" onclick="settings()"></button
     ><button onclick="miniMode()" title="Мини-режим поверх окон">◩</button
     ><button onclick="settings()" title="Настройки">⚙</button
+    ><button id="theme" onclick="switchTheme()" title="Сменить тему">☀</button
     ><button class="primary" onclick="openNew()">＋ Новая запись</button>
   </header>
   <nav>
@@ -365,8 +396,8 @@
       day: "Дата",
       urgent: "Приоритет",
       close: "Закрытие",
-      joint: "Совместная закупка",
-      central: "Ц",
+      joint: "Совместная закупка (Ц)",
+
       comment: "Комментарий",
     };
     let draft = null;
@@ -454,6 +485,11 @@
           "● Синхронизировано · В сети " + (r.online || []).length;
         if (r.db.Data) {
           db = r.db.Data;
+          // Normalize both flags from v0.1.0, including deleted rows.
+          for (const record of db.rows) {
+            record.joint = !!(record.joint || record.central);
+            delete record.central;
+          }
           rev = r.db.Rev;
           if (uid && (epoch !== db.epoch || personal !== me()?.epoch)) {
             native("quit", "");
@@ -580,7 +616,15 @@
       return ["author", "by"].includes(k) ? nameOf(r[k]) : (r[k] ?? "");
     }
     const contract = (r) =>
-      r.contract + (r.central ? " Ц" : "") + (r.joint ? " · Совм." : "");
+      [r.contract, r.joint ? "Ц" : ""].filter(Boolean).join(" ");
+    const priorityIcon =
+      '<svg class="priority" role="img" aria-label="Высокий приоритет" viewBox="0 0 20 20"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 3v15"/><path fill="currentColor" d="M4 3Q8 1 11 3T18 3V12Q14 14 11 12T4 12Z"/></svg>';
+    function switchTheme() {
+      commit((d) => {
+        const u = d.users[uid - 1];
+        u.light = !u.light;
+      });
+    }
     function resizeColumn(event, k) {
       event.stopPropagation();
       event.preventDefault();
@@ -606,10 +650,15 @@
       let u = me();
       native("hide", String(u.tray));
       document.body.className =
-        ["light", "tight", "still"].filter((k) => u[k]).join(" ") +
+        ["light", "tight"].filter((k) => u[k]).join(" ") +
+        (u.animations ? " animated" : "") +
         (mini ? " mini" : "");
       document.body.style.zoom = u.scale + "%";
       document.body.style.height = 10000 / u.scale + "vh";
+      $("theme").textContent = u.light ? "☾" : "☀";
+      $("theme").title = u.light
+        ? "Включить тёмную тему"
+        : "Включить светлую тему";
       $("who").textContent = u.name + " ▾";
       let f = val("firm");
       $("firm").innerHTML = options(
@@ -632,7 +681,7 @@
           (!filter.mine || r.by === uid) &&
           (!filter.from || r.day >= filter.from) &&
           (!filter.to || r.day <= filter.to) &&
-          ["urgent", "close", "joint", "central", "by", "comment"].every(
+          ["urgent", "close", "joint", "by", "comment"].every(
             (k) => !filter[k] || r[k],
           ) &&
           ["author", "manager", "lpu"].every(
@@ -714,16 +763,18 @@
         for (let r of items) {
           let i = r.id,
             icons =
-              (r.urgent ? " 🚩" : "") +
+              (r.urgent ? priorityIcon : "") +
               (r.close ? " 🔒" : "") +
               (r.comment ? " 💬" : "") +
               (r.notes[uid] ? " 📝" : "") +
               (r.changed ? " ⚠" : "");
+          const rowClass = r.by ? ' class="uploaded"' : "";
           let actions =
+            (r.by ? '<span class="status">✓ Выгружено</span>' : "") +
             '<button class=done onclick="event.stopPropagation();toggle(' +
             i +
             ')">' +
-            (r.by ? "↶ Вернуть" : "✓ Выгружено") +
+            (r.by ? "↶ В очередь" : "Отметить выгрузку") +
             '</button> <button class=flat onclick="event.stopPropagation();more(' +
             i +
             ')">•••</button>';
@@ -737,7 +788,9 @@
             " ⧉</button>";
           if (mini) {
             html +=
-              '<article onclick="edit(' +
+              "<article" +
+              rowClass +
+              ' onclick="edit(' +
               i +
               ')"><b>' +
               esc(r.firm) +
@@ -756,7 +809,9 @@
             continue;
           }
           html +=
-            '<tr title="' +
+            "<tr" +
+            rowClass +
+            ' title="' +
             esc(r.comment) +
             '" onclick="edit(' +
             i +
@@ -904,7 +959,9 @@
     }
     function restoreDraft() {
       edit(0);
+      $("joint").checked = !!(draft.fields.central || draft.fields.joint);
       for (let [k, v] of Object.entries(draft.fields)) {
+        if (k === "joint" || k === "central") continue;
         let el = $(k);
         if (el && $("panel").contains(el)) {
           if (el.type === "checkbox") el.checked = v;
@@ -946,12 +1003,17 @@
           inp("lpu") +
           inp("subject") +
           inp("manager") +
+          "<div>" +
           inp("contract") +
+          '<button type="button" class="flat" hidden id="shorten"></button></div>' +
           "<div class=line>" +
-          box("central", "Ц", r.central) +
-          box("joint", "Совместная закупка", r.joint) +
+          box("joint", labels.joint, r.joint) +
           "</div></div><div class=line>" +
-          box("urgent", "🚩 Высокий приоритет", !fresh && r.urgent) +
+          box(
+            "urgent",
+            priorityIcon + " Высокий приоритет",
+            !fresh && r.urgent,
+          ) +
           box("close", "🔒 Закрытие контракта", !fresh && r.close) +
           '</div><button id=commonTab class=on onclick="tab(false)">Общий</button> <button id=personalTab onclick="tab(true)">Личный</button><div id=shared><textarea id=comment placeholder="Комментарий для коллег">' +
           esc(fresh ? "" : r.comment) +
@@ -979,11 +1041,9 @@
             "contract",
           ])
             v[k] = val("e" + k);
-          for (let k of ["central", "joint", "urgent", "close"]) v[k] = flag(k);
+          for (let k of ["joint", "urgent", "close"]) v[k] = flag(k);
           if (!v.num || !v.firm || !v.day)
             return error("Укажите номер УПД, фирму и дату");
-          if (v.contract && !/^\d{5}$/.test(v.contract))
-            return error("Введите пять цифр контракта");
           if (!v.lpu && (fresh || r.lpu) && !confirm("Сохранить без ЛПУ?"))
             return;
           let dup = db.rows.find(
@@ -1072,7 +1132,16 @@
       }
       $("econtract").oninput = (e) => {
         let m = e.target.value.trim().match(/^08592000011260(\d{5})0001$/);
-        if (m) e.target.value = m[1];
+        const shorten = $("shorten");
+        shorten.hidden = !m;
+        if (m) {
+          shorten.textContent = "Оставить только " + m[1];
+          shorten.onclick = () => {
+            $("econtract").value = m[1];
+            shorten.hidden = true;
+            if (fresh) saveDraft();
+          };
+        }
       };
       $("enum").focus();
       if (fresh) {
@@ -1142,7 +1211,7 @@
       let r = row(i);
       modal(
         "УПД " + r.num + " · " + r.firm,
-        `<div class=line><button onclick="edit(${i})">Изменить</button><button onclick="edit(${i},true)">На основании</button><button onclick="change(${i},'urgent')">🚩 Приоритет ±</button><button onclick="change(${i},'close')">🔒 Закрытие ±</button><button onclick="if(confirm('В корзину?'))change(${i},'deleted')">В корзину</button></div><h3>История</h3><pre>${esc([...r.history].reverse().join("\n\n"))}</pre>`,
+        `<div class=line><button onclick="edit(${i})">Изменить</button><button onclick="edit(${i},true)">На основании</button><button onclick="change(${i},'urgent')">${priorityIcon} Приоритет ±</button><button onclick="change(${i},'close')">🔒 Закрытие ±</button><button onclick="if(confirm('В корзину?'))change(${i},'deleted')">В корзину</button></div><h3>История</h3><pre>${esc([...r.history].reverse().join("\n\n"))}</pre>`,
       );
     }
     function filters() {
@@ -1154,7 +1223,7 @@
           ["author", "manager", "lpu"]
             .map((k) => field("f" + k, labels[k], filter[k]))
             .join("") +
-          ["urgent", "close", "joint", "central", "comment", "by", "mine"]
+          ["urgent", "close", "joint", "comment", "by", "mine"]
             .map((k) =>
               box(
                 "f" + k,
@@ -1172,15 +1241,7 @@
         () => {
           filter = { from: val("from"), to: val("to") };
           for (let k of ["author", "manager", "lpu"]) filter[k] = val("f" + k);
-          for (let k of [
-            "urgent",
-            "close",
-            "joint",
-            "central",
-            "comment",
-            "by",
-            "mine",
-          ])
+          for (let k of ["urgent", "close", "joint", "comment", "by", "mine"])
             filter[k] = flag("f" + k);
           if (filter.by || filter.mine) showAll = true;
           dismiss();
@@ -1199,7 +1260,7 @@
           Object.entries({
             light: "Светлая тема",
             tight: "Компактные строки",
-            still: "Без анимаций",
+            animations: "Анимации интерфейса",
             tray: "Крестик сворачивает в трей",
             notify: "Уведомления о новых УПД",
             startMine: "Только мои при запуске",
@@ -1274,7 +1335,7 @@
               dir,
               columns,
             });
-            for (let k of ["light", "tight", "still", "tray", "notify"])
+            for (let k of ["light", "tight", "animations", "tray", "notify"])
               t[k] = flag(k);
           });
         },
