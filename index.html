@@ -362,6 +362,30 @@
     input[readonly] {
       opacity: 0.8;
     }
+    #releaseNotice {
+      position: fixed;
+      bottom: 40px;
+      right: 14px;
+      max-width: min(400px, 92vw);
+      background: var(--bar);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 14px;
+      z-index: 10;
+      box-shadow: 0 6px 24px #0004;
+    }
+    #notes,
+    #updateNotes {
+      max-height: 130px;
+      overflow: auto;
+    }
+    #updateDot {
+      color: var(--accent);
+    }
+    .folderButton {
+      vertical-align: middle;
+      margin: 0;
+    }
   </style>
   <header>
     <button
@@ -388,7 +412,8 @@
     ><span class="grow"></span
     ><button class="flat wide" id="who" onclick="settings()"></button
     ><button onclick="miniMode()" title="Мини-режим поверх окон">◩</button
-    ><button onclick="settings()" title="Настройки">⚙</button
+    ><button onclick="settings()" title="Настройки">
+      ⚙<span hidden id="updateDot">●</span></button
     ><button id="theme" onclick="switchTheme()" title="Сменить тему">☀</button
     ><button class="primary" onclick="openNew()">＋ Новая запись</button>
   </header>
@@ -412,6 +437,22 @@
     ><button class="flat" onclick="help()">F1 Справка</button>
   </footer>
   <div id="notice"></div>
+  <aside id="releaseNotice" hidden>
+    <b id="newVersion"></b>
+    <pre id="notes"></pre>
+    <div class="line">
+      <button
+        onclick="
+          laterTag = releaseInfo.Tag;
+          $('releaseNotice').hidden = true;
+        "
+      >
+        Позже</button
+      ><button class="primary" onclick="restart()">
+        Обновить и перезапустить
+      </button>
+    </div>
+  </aside>
   <dialog id="panel"></dialog>
   <script>
     const $ = (id) => document.getElementById(id),
@@ -518,7 +559,7 @@
       if (!uid) e.preventDefault();
     };
     async function poll() {
-      if (busy) return;
+      if (busy || workingFiles) return;
       busy = true;
       try {
         let r = await request();
@@ -625,6 +666,7 @@
     }
     function enter(id, remember = $("remember")?.checked ?? true) {
       uid = id;
+      native("profile", String(id));
       epoch = db.epoch;
       personal = me().epoch;
       last = db.rows.length;
@@ -938,6 +980,7 @@
               (r.notes[uid] ? " 📝" : "");
           const rowClass = r.by ? ' class="uploaded"' : "";
           let actions =
+            folderButton(r) +
             (r.by ? '<span class="status">✓ Выгружено</span>' : "") +
             '<button class=done onclick="event.stopPropagation();toggle(' +
             i +
@@ -1573,13 +1616,290 @@
         },
       );
     }
+    const docLabels = ["Акт приема-передачи", "УПД", "Счёт на оплату"];
+    function docSettings() {
+      return (
+        me().documents || {
+          Root: "",
+          Year: true,
+          IncludeLPU: true,
+          Types: [true, true, true],
+        }
+      );
+    }
+    async function files(op, b = {}, s = docSettings(), r = {}) {
+      if (uid !== 1) throw "Только для администратора";
+      const result = await new Promise((resolve, reject) => {
+        callbacks[++seq] = resolve;
+        docRequest(seq, op, s, r, b).catch(reject);
+      });
+      if (result.error) throw result.error;
+      if (uid !== 1) throw "Профиль изменён";
+      return result;
+    }
+    function folderSettings() {
+      if (uid !== 1) return;
+      const s = docSettings();
+      modal(
+        "Папки и документы",
+        '<div class=line><input class=grow id="rootPath" placeholder="Путь к папке" value="' +
+          esc(s.Root) +
+          '"><button id="browse">Обзор…</button></div><div class=grid>' +
+          Object.entries({
+            Year: "Разделять по годам",
+            Month: "Разделять по месяцам",
+            ByFirm: "Подпапки фирм",
+            IncludeLPU: "ЛПУ в названии файлов",
+            Contract: "Добавлять номер контракта",
+            Confirm: "Подтверждать создание",
+            Open: "Открывать после создания",
+          })
+            .map(([k, t]) => box(k, t, s[k]))
+            .join("") +
+          "</div><hr><div class=line>" +
+          docLabels.map((t, i) => box("dtype" + i, t, s.Types[i])).join("") +
+          '</div><small>Пустые книги Excel для перезаписи через 1С. Существующие файлы сохраняются.</small><pre id="preview"></pre>' +
+          buttons(),
+        async () => {
+          const settings = readSettings();
+          try {
+            if (!settings.Types.some(Boolean))
+              throw "Выберите хотя бы один документ";
+            const input = $("rootPath");
+            await files("check", {}, settings);
+            if (!input.isConnected || !$("panel").open) return;
+            commit(
+              (d) => {
+                d.users[0].documents = settings;
+              },
+              () => toast("Папка доступна. Настройки сохранены"),
+            );
+          } catch (e) {
+            error(e);
+          }
+        },
+      );
+      function readSettings() {
+        const result = {
+          Root: val("rootPath"),
+          Types: docLabels.map((_, i) => flag("dtype" + i)),
+        };
+        for (const k of [
+          "Year",
+          "Month",
+          "ByFirm",
+          "IncludeLPU",
+          "Contract",
+          "Confirm",
+          "Open",
+        ])
+          result[k] = flag(k);
+        return result;
+      }
+      function preview() {
+        const v = readSettings();
+        const folder = [
+          v.Year && today().slice(0, 4),
+          v.Month && today().slice(5, 7),
+          v.ByFirm && "СМК",
+          "СМК 1332",
+        ]
+          .filter(Boolean)
+          .join("\\");
+        $("preview").textContent =
+          folder +
+          "\n" +
+          docLabels
+            .filter((_, i) => v.Types[i])
+            .map(
+              (label) =>
+                "    " +
+                label +
+                " 1332" +
+                (v.IncludeLPU ? " - ГКБ № 7" : "") +
+                (v.Contract ? " - 00418" : "") +
+                ".xlsx",
+            )
+            .join("\n");
+      }
+      $("browse").onclick = async () => {
+        const input = $("rootPath"),
+          path = await chooseFolder();
+        if (path) input.value = path;
+      };
+      $("panel").oninput = preview;
+      preview();
+    }
+    const folderWarnings = new Map();
+    let workingFiles = false;
+    async function documentAction(id, mode = "auto") {
+      if (uid !== 1 || workingFiles || busy) return;
+      const r = row(id),
+        s = docSettings();
+      if (!r.bundle && !s.Root) return folderSettings();
+      workingFiles = true;
+      const original = rev;
+      try {
+        let b = r.bundle;
+        if (mode === "link") {
+          const path = await chooseFolder();
+          if (!path) return;
+          b = { ...(b || (await files("plan", {}, s, r)).bundle), Path: path };
+        }
+        if (!b) b = (await files("plan", {}, s, r)).bundle;
+        if (mode === "open") return await files("open", b);
+        let missing = (await files("missing", b)).missing || [];
+        if (r.bundle) {
+          if (missing.length)
+            folderWarnings.set(id, "Не хватает файлов: " + missing.length);
+          else folderWarnings.delete(id);
+          draw();
+        }
+        if (mode === "auto" && r.bundle && !missing.length)
+          return await files("open", b);
+        if (mode === "repair" && !missing.length) {
+          dismiss();
+          return toast("Все файлы на месте");
+        }
+        const linking = mode === "link";
+        if (linking || !r.bundle) {
+          if (
+            db.rows.some(
+              (t) =>
+                t.id !== id &&
+                t.bundle?.Path.toLowerCase() === b.Path.toLowerCase(),
+            )
+          )
+            throw "Эта папка уже связана с другим УПД";
+        }
+        if (linking) {
+          if (
+            !confirm(
+              "Связать УПД с папкой " +
+                b.Path +
+                "? Файлы останутся без изменений.",
+            )
+          )
+            return;
+        } else if (r.bundle || s.Confirm || missing.length < b.Files.length) {
+          if (
+            !confirm(
+              b.Path +
+                "\n" +
+                (missing.length
+                  ? "Создать только отсутствующие файлы?\n" + missing.join("\n")
+                  : "Все файлы уже существуют. Привязать папку?"),
+            )
+          )
+            return;
+        }
+        if (original !== rev) throw "Список изменился. Повторите действие.";
+        const count = linking ? 0 : (await files("create", b)).count;
+        if (original !== rev)
+          throw "Файлы на диске сохранены. Повторите действие для записи пути.";
+        const message = linking
+          ? "Папка привязана"
+          : "Создано файлов: " + count;
+        await commit(
+          (d) => {
+            const t = d.rows[id - 1];
+            folderWarnings.delete(id);
+            t.bundle = b;
+            log(t, message + " · " + b.Path);
+          },
+          () => {
+            toast(esc(message + " · " + b.Path));
+            if (!linking && s.Open) files("open", b).catch(error);
+          },
+        );
+      } catch (e) {
+        error(e);
+      } finally {
+        workingFiles = false;
+      }
+    }
+    function documentMenu(id) {
+      if (uid !== 1) return;
+      const b = row(id).bundle;
+      modal(
+        "Документы · УПД " + row(id).num,
+        "<pre>" +
+          esc(b?.Path || "Папка ещё не создана") +
+          "</pre><div class=line>" +
+          (b
+            ? '<button onclick="documentAction(' +
+              id +
+              ",'open')\">Открыть папку</button><button onclick=\"native('copy',row(" +
+              id +
+              ').bundle.Path)">Скопировать путь</button><button onclick="documentAction(' +
+              id +
+              ",'repair')\">Создать недостающие</button>"
+            : '<button onclick="documentAction(' +
+              id +
+              ')">Создать папку</button>') +
+          '<button onclick="documentAction(' +
+          id +
+          ',\'link\')">Выбрать существующую папку</button><button onclick="folderSettings()">Настройки папок</button></div>',
+      );
+    }
+    function folderButton(r) {
+      if (uid !== 1) return "";
+      return (
+        '<button class="flat folderButton ' +
+        (folderWarnings.has(r.id) ? "error" : r.bundle ? "status" : "sub") +
+        '" title="' +
+        esc(
+          folderWarnings.get(r.id) ||
+            r.bundle?.Path ||
+            "Создать папку документов",
+        ) +
+        ' · ПКМ — меню" onclick="event.stopPropagation();documentAction(' +
+        r.id +
+        ')" oncontextmenu="event.preventDefault();event.stopPropagation();documentMenu(' +
+        r.id +
+        ')"><svg width="20" height="17" viewBox="0 0 24 20" fill="' +
+        (r.bundle ? "currentColor" : "none") +
+        '" stroke="currentColor" stroke-width="1.7"><path d="M2 17V3Q2 2 3 2H10L13 5H21Q22 5 22 6V17Q22 18 21 18H3Q2 18 2 17Z"/></svg></button>'
+      );
+    }
+    let releaseInfo = {},
+      laterTag = "";
+    async function pollRelease() {
+      if (typeof updateInfo !== "function") return;
+      releaseInfo = await updateInfo();
+      const { Tag, Notes, Status } = releaseInfo;
+      $("updateDot").hidden = !Tag;
+      if ($("updateStatus")) $("updateStatus").textContent = Status;
+      if ($("restart")) $("restart").hidden = !Tag;
+      if ($("updateNotes")) $("updateNotes").textContent = Tag ? Notes : "";
+      const banner = $("releaseNotice");
+      banner.hidden = !Tag || laterTag === Tag;
+      $("newVersion").textContent = "Обновление " + Tag;
+      $("notes").textContent = Notes || "Новая версия готова к установке.";
+    }
+    async function restart() {
+      if (busy || workingFiles) return error("Дождитесь окончания операции");
+      if (
+        $("panel").open &&
+        !confirm(
+          "Открытая форма закроется. Несохранённые изменения могут пропасть. Перезапустить?",
+        )
+      )
+        return;
+      const problem = await restartUpdate(releaseInfo.Tag);
+      if (problem) error(problem);
+    }
+    if (typeof updateInfo === "function") {
+      pollRelease();
+      setInterval(pollRelease, 3500);
+    }
     function settings() {
       let u = me();
       native("hide", String(u.tray));
       modal(
         "Настройки · #" + uid + (uid === 1 ? " · Администратор" : ""),
         (uid === 1
-          ? '<button id="deletions" onclick="deletionHistory()">История удалений · в корзине ' +
+          ? '<button id="docSettings" onclick="folderSettings()">Папки и документы</button> <button id="deletions" onclick="deletionHistory()">История удалений · в корзине ' +
             db.rows.filter((t) => t.deleted).length +
             "</button>"
           : "") +
@@ -1635,9 +1955,13 @@
           ((meta.size || 0) / 1024).toFixed(1) +
           " КБ · " +
           db.rows.length +
-          " УПД</p><p>" +
-          esc(meta.update) +
-          "</p><button onclick=\"native('update','');dismiss();toast('Проверка запущена')\">Проверить GitHub</button> " +
+          ' УПД</p><p id="updateStatus">' +
+          esc(releaseInfo.Status || meta.update) +
+          '</p><pre id="updateNotes">' +
+          esc(releaseInfo.Notes) +
+          '</pre><button id="restart" ' +
+          (releaseInfo.Tag ? "" : "hidden") +
+          " onclick=\"restart()\">Обновить и перезапустить</button> <button onclick=\"native('update','');$('updateStatus').textContent='Проверка GitHub…'\">Проверить GitHub</button> " +
           (uid === 1
             ? '<button onclick="backup()">Создать копию</button>'
             : "") +
@@ -1677,6 +2001,7 @@
       );
     }
     function switchUser() {
+      native("profile", "0");
       native("remember", "0");
       native("hide", "false");
       uid = 0;

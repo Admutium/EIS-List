@@ -71,8 +71,71 @@ func main() {
 	session := file("Sessions/" + host + "-" + strconv.Itoa(os.Getpid()) + ".json")
 	defer os.Remove(session)
 	var status atomic.Value
-	status.Store("Проверка GitHub…")
-	check := func() { s := update(); status.Store(s) }
+	var checking atomic.Bool
+	status.Store(UpdateInfo{Status: "Проверка GitHub…"})
+	check := func() {
+		if !checking.CompareAndSwap(false, true) {
+			return
+		}
+		defer checking.Store(false)
+		status.Store(UpdateInfo{Status: "Проверка GitHub…"})
+		var info UpdateInfo
+		info.Status = update(&info)
+		if info.Tag == "" {
+			if p := cached(); p != "" {
+				info.Tag = filepath.Base(p[:len(p)-4])
+			}
+		}
+		status.Store(info)
+	}
+	w.Bind("updateInfo", func() UpdateInfo { return status.Load().(UpdateInfo) })
+	w.Bind("restartUpdate", func(tag string) string {
+		path := cached()
+		if path == "" || filepath.Base(path) != tag+".exe" {
+			return "Проверка обновления не пройдена. Повторите проверку GitHub."
+		}
+		if err := exec.Command(path, "--base", base).Start(); err != nil {
+			return err.Error()
+		}
+		w.Terminate()
+		return ""
+	})
+	var profileID atomic.Int64
+	w.Bind("chooseFolder", func() string {
+		if profileID.Load() != 1 {
+			return ""
+		}
+		return browseFolder(h)
+	})
+	w.Bind("docRequest", func(id int, op string, s DocSettings, r DocRow, b Bundle) {
+		go func() {
+			result := map[string]any{}
+			var err error
+			if profileID.Load() != 1 {
+				result["error"] = "Только для администратора"
+			} else {
+				switch op {
+				case "plan":
+					result["bundle"], err = planDocuments(s, r)
+				case "check":
+					err = checkRoot(s.Root)
+				case "missing":
+					result["missing"], err = missingDocuments(b)
+				case "create":
+					result["count"], err = createDocuments(b)
+				case "open":
+					err = explorer(b.Path)
+				default:
+					result["error"] = "Неизвестная команда"
+				}
+				if err != nil {
+					result["error"] = err.Error()
+				}
+			}
+			payload, _ := json.Marshal(result)
+			w.Dispatch(func() { w.Eval("receive(" + strconv.Itoa(id) + "," + string(payload) + ")") })
+		}()
+	})
 	go func() {
 		for {
 			check()
@@ -81,6 +144,9 @@ func main() {
 	}()
 	w.Bind("native", func(action string, value string) {
 		switch action {
+		case "profile":
+			n, _ := strconv.ParseInt(value, 10, 64)
+			profileID.Store(n)
 		case "draft":
 			replace(filepath.Join(cache, "draft.json"), []byte(value))
 		case "remember":
@@ -88,7 +154,7 @@ func main() {
 		case "copy":
 			clipboard(h, value)
 		case "update":
-			status.Store("Проверка GitHub…")
+
 			go check()
 		case "quit":
 			w.Terminate()
@@ -109,7 +175,7 @@ func main() {
 	w.Bind("syncDB", func(id, rev int, change, profile string) {
 		go func() {
 			d, e := transact(rev, change)
-			result := map[string]any{"db": d, "version": version, "update": status.Load(), "host": host, "folder": folder}
+			result := map[string]any{"db": d, "version": version, "update": status.Load().(UpdateInfo).Status, "host": host, "folder": folder}
 			saved, _ := os.ReadFile(filepath.Join(cache, "profile"))
 			result["remember"], _ = strconv.Atoi(string(saved))
 			if rev < 0 {

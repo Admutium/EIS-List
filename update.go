@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var version = "v0.1.3"
+var version = "v0.1.4"
 var cache string
 
 const repo = "Admutium/EIS-List"
@@ -51,6 +51,7 @@ func fetch(url string, limit int64) ([]byte, error) {
 }
 
 type Release struct {
+	Body   string
 	Tag    string `json:"tag_name"`
 	Assets []struct{ Name, Digest string }
 }
@@ -69,7 +70,10 @@ func cached() string {
 	}
 	return ""
 }
-func update() string {
+
+type UpdateInfo struct{ Status, Tag, Notes string }
+
+func update(info *UpdateInfo) string {
 	b, e := fetch("https://api.github.com/repos/"+repo+"/releases/latest", 2<<20)
 	if e != nil {
 		return e.Error()
@@ -80,6 +84,10 @@ func update() string {
 	}
 	if rank(r.Tag) <= rank(version) {
 		return "Установлена актуальная версия"
+	}
+	info.Notes = r.Body
+	if len(info.Notes) > 4000 {
+		info.Notes = info.Notes[:4000] + "…"
 	}
 	for _, a := range r.Assets {
 		if a.Name != "EIS-List.exe" {
@@ -98,6 +106,7 @@ func update() string {
 		if e != nil {
 			return e.Error()
 		}
+		info.Tag = r.Tag
 		return r.Tag + " готова. Перезапустите программу"
 	}
 	return "В релизе отсутствует EIS-List.exe"
