@@ -317,6 +317,51 @@
         padding: 12px;
       }
     }
+
+    th[draggable] {
+      user-select: none;
+      cursor: grab;
+    }
+    th.target {
+      box-shadow: inset 0 -4px var(--accent);
+    }
+    .firmbar {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .firmbar button {
+      padding: 5px 9px;
+    }
+    .firmbar .on {
+      background: var(--bar);
+    }
+    .directory {
+      max-height: 48vh;
+      overflow: auto;
+    }
+    .entry {
+      border-bottom: 1px solid var(--line);
+      overflow-wrap: anywhere;
+    }
+    .entry .grow {
+      min-width: 120px;
+    }
+    details {
+      padding: 4px 10px;
+      margin: 6px 0;
+      background: var(--bg);
+      border-radius: 8px;
+    }
+    details[open] {
+      padding-bottom: 12px;
+    }
+    .sections button {
+      text-align: left;
+    }
+    input[readonly] {
+      opacity: 0.8;
+    }
   </style>
   <header>
     <button
@@ -354,7 +399,9 @@
       placeholder="Поиск по УПД, ЛПУ, контракту…"
       id="q"
       oninput="draw()"
-    /><select id="firm" class="wide" onchange="draw()"></select
+    />
+    <div class="firmbar wide" id="quick"></div>
+    <select id="firm" class="wide" onchange="draw()"></select
     ><select id="group" class="wide" onchange="draw()"></select
     ><button class="wide" onclick="filters()">Фильтры</button
     ><button onclick="resetFilters()" title="Сбросить фильтры">↺</button>
@@ -610,7 +657,15 @@
       );
       let freq = new Map();
       for (let x of a) freq.set(x, (freq.get(x) || 0) + 1);
-      return [...freq.keys()].sort((a, b) => freq.get(b) - freq.get(a));
+      const order =
+        k === "firm"
+          ? new Map((db.firmOrder || []).map((x, i) => [x, i]))
+          : new Map();
+      return [...freq.keys()].sort(
+        (a, b) =>
+          (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity) ||
+          freq.get(b) - freq.get(a),
+      );
     }
     function get(r, k) {
       return ["author", "by"].includes(k) ? nameOf(r[k]) : (r[k] ?? "");
@@ -645,6 +700,105 @@
         });
       };
     }
+
+    function pickFirm(i) {
+      $("firm").selectedIndex = $("firm").selectedIndex === i ? 0 : i;
+      draw();
+    }
+    const palette = [
+      "#8bc5ff",
+      "#76e3c2",
+      "#ceb0ff",
+      "#ffb298",
+      "#f6d37c",
+      "#efadcf",
+    ];
+    function colorFor(x) {
+      const saved = db.colors?.["firm:" + x];
+      return /^#[0-9a-f]{6}$/i.test(saved)
+        ? saved
+        : palette[
+            [...x].reduce((n, c) => n + c.codePointAt(0), 0) % palette.length
+          ];
+    }
+    function badge(x) {
+      if (me().colors === false) return "<b>" + esc(x) + "</b>";
+      const c = colorFor(x);
+      const ink =
+        [1, 3, 5].reduce(
+          (a, i, j) =>
+            a + parseInt(c.slice(i, i + 2), 16) * [0.299, 0.587, 0.114][j],
+          0,
+        ) > 145
+          ? "#10243a"
+          : "white";
+      return (
+        '<b class="badge" style="color:' +
+        ink +
+        ";background:" +
+        c +
+        '">' +
+        esc(x) +
+        "</b>"
+      );
+    }
+    const defaultColumns = [
+      "created",
+      "num",
+      "firm",
+      "lpu",
+      "contract",
+      "manager",
+      "author",
+      "by",
+      "when",
+    ];
+    const columnKeys = [...defaultColumns, "day", "subject"];
+    function visible(u) {
+      const cols = (u.columns || defaultColumns).filter((k) =>
+        columnKeys.includes(k),
+      );
+      return u.customColumns ? cols : [...new Set([...cols, "by", "when"])];
+    }
+    function enableDrag() {
+      let source;
+      for (const th of $("list").querySelectorAll("th[data-col]")) {
+        th.ondragstart = (e) => {
+          source = th.dataset.col;
+          e.dataTransfer.setData("text/plain", source);
+          e.dataTransfer.effectAllowed = "move";
+        };
+        th.ondragover = (e) => {
+          if (source) {
+            e.preventDefault();
+            th.classList.add("target");
+          }
+        };
+        th.ondragleave = () => th.classList.remove("target");
+        th.ondragend = () => {
+          source = null;
+          document
+            .querySelectorAll("th.target")
+            .forEach((x) => x.classList.remove("target"));
+        };
+        th.ondrop = (e) => {
+          e.preventDefault();
+          th.classList.remove("target");
+          const target = th.dataset.col;
+          if (!source || source === target) return;
+          const order = visible(me()),
+            from = order.indexOf(source),
+            to = order.indexOf(target);
+          if (from < 0 || to < 0) return;
+          order.splice(to, 0, order.splice(from, 1)[0]);
+          commit((d) => {
+            const user = d.users[uid - 1];
+            user.columns = order;
+            user.customColumns = true;
+          });
+        };
+      }
+    }
     function draw() {
       if (!uid) return;
       let u = me();
@@ -660,11 +814,14 @@
         ? "Включить тёмную тему"
         : "Включить светлую тему";
       $("who").textContent = u.name + " ▾";
+      const firms = [
+        ...new Set([
+          ...dict("firm"),
+          ...db.rows.filter((r) => !r.deleted).map((r) => r.firm),
+        ]),
+      ];
       let f = val("firm");
-      $("firm").innerHTML = options(
-        ["Все фирмы", ...new Set(db.rows.map((r) => r.firm))],
-        f,
-      );
+      $("firm").innerHTML = options(["Все фирмы", ...firms], f);
       let rows = db.rows.filter(
         (r) => !r.deleted && (!flag("mine") || r.people.includes(uid)),
       );
@@ -673,6 +830,23 @@
       $("full").textContent = "Все записи  " + rows.length;
       $("pending").classList.toggle("on", !showAll);
       $("full").classList.toggle("on", showAll);
+      const active = $("firm").selectedIndex;
+      $("firm").hidden = firms.length <= 6;
+      $("quick").innerHTML =
+        firms.length > 6
+          ? ""
+          : ["Все", ...firms]
+              .map(
+                (x, i) =>
+                  '<button class="' +
+                  (active === i ? "on" : "") +
+                  '" onclick="pickFirm(' +
+                  i +
+                  ')">' +
+                  (i ? badge(x) : x) +
+                  "</button>",
+              )
+              .join("");
       let query = val("q");
       rows = rows.filter(
         (r) =>
@@ -710,25 +884,19 @@
         (a, b) =>
           (g && compare(a, b, g)) || dir * compare(a, b, sort) || a.id - b.id,
       );
-      let cols = (
-        u.columns || [
-          "created",
-          "num",
-          "firm",
-          "lpu",
-          "contract",
-          "manager",
-          "author",
-        ]
-      ).filter((k) => labels[k]);
-      if (showAll) cols = [...new Set([...cols, "by", "when"])];
+      let cols = visible(u).filter(
+        (k) => showAll || !["by", "when"].includes(k),
+      );
+      if (!cols.length) cols = ["num"];
       let html = mini
         ? ""
         : "<table><thead><tr>" +
           cols
             .map(
               (k) =>
-                '<th style="min-width:' +
+                '<th draggable="true" data-col="' +
+                k +
+                '" title="Перетащите для перемещения, нажмите для сортировки" style="min-width:' +
                 (u.widths?.[k] || 0) +
                 'px" onclick="order(\'' +
                 k +
@@ -766,8 +934,7 @@
               (r.urgent ? priorityIcon : "") +
               (r.close ? " 🔒" : "") +
               (r.comment ? " 💬" : "") +
-              (r.notes[uid] ? " 📝" : "") +
-              (r.changed ? " ⚠" : "");
+              (r.notes[uid] ? " 📝" : "");
           const rowClass = r.by ? ' class="uploaded"' : "";
           let actions =
             (r.by ? '<span class="status">✓ Выгружено</span>' : "") +
@@ -779,13 +946,15 @@
             i +
             ')">•••</button>';
           let copy = (k) =>
-            '<button class=flat title="Скопировать" onclick="event.stopPropagation();copyValue(' +
-            i +
-            ",'" +
-            k +
-            "')\">" +
-            esc(k === "contract" ? contract(r) : r[k]) +
-            " ⧉</button>";
+            !u.copyButtons || !r[k]
+              ? esc(k === "contract" ? contract(r) : r[k])
+              : '<button class=flat title="Скопировать" onclick="event.stopPropagation();copyValue(' +
+                i +
+                ",'" +
+                k +
+                "')\">" +
+                esc(k === "contract" ? contract(r) : r[k]) +
+                " ⧉</button>";
           if (mini) {
             html +=
               "<article" +
@@ -793,7 +962,7 @@
               ' onclick="edit(' +
               i +
               ')"><b>' +
-              esc(r.firm) +
+              badge(r.firm) +
               " · " +
               copy("num") +
               icons +
@@ -827,12 +996,12 @@
                     : k === "contract"
                       ? copy(k)
                       : k === "firm"
-                        ? "<b class=badge>" + esc(r.firm) + "</b>"
+                        ? badge(r.firm)
                         : k === "lpu"
                           ? "<b>" +
                             esc(r.lpu || "ЛПУ не указано") +
                             "</b><small>" +
-                            esc(r.subject) +
+                            (cols.includes("subject") ? "" : esc(r.subject)) +
                             "</small>"
                           : k === "created" || k === "when"
                             ? r[k]
@@ -843,6 +1012,7 @@
               )
               .join("") +
             "<td class=actions>" +
+            (cols.includes("num") ? "" : icons) +
             actions +
             "</td></tr>";
         }
@@ -850,6 +1020,7 @@
       $("list").innerHTML = rows.length
         ? html + (mini ? "" : "</tbody></table>")
         : "<center><h3>Нет записей</h3>Добавьте УПД или измените фильтры</center>";
+      enableDrag();
       $("count").textContent =
         "Показано " +
         rows.length +
@@ -1042,6 +1213,10 @@
           ])
             v[k] = val("e" + k);
           for (let k of ["joint", "urgent", "close"]) v[k] = flag(k);
+          if (!fresh && r.by && uid !== 1 && v.num !== r.num)
+            return error(
+              "Номер выгруженного УПД может менять только администратор",
+            );
           if (!v.num || !v.firm || !v.day)
             return error("Укажите номер УПД, фирму и дату");
           if (!v.lpu && (fresh || r.lpu) && !confirm("Сохранить без ЛПУ?"))
@@ -1092,7 +1267,7 @@
               let changes = Object.keys(v)
                 .filter((k) => t[k] !== v[k])
                 .map((k) => labels[k] + " " + (t[k] ?? "") + " → " + v[k]);
-              if (!fresh && t.by && changes.length) t.changed = true;
+
               Object.assign(t, v);
               t.notes[uid] = val("note");
               log(
@@ -1143,6 +1318,11 @@
           };
         }
       };
+      if (!fresh && r.by && uid !== 1) {
+        $("enum").readOnly = true;
+        $("enum").title =
+          "Номер выгруженного УПД может менять только администратор";
+      }
       $("enum").focus();
       if (fresh) {
         $("panel")
@@ -1254,39 +1434,50 @@
       native("hide", String(u.tray));
       modal(
         "Настройки · #" + uid + (uid === 1 ? " · Администратор" : ""),
-        "<div class=grid>" +
+        '<div class="line sections">' +
+          Object.entries(sections)
+            .map(
+              ([k, t]) =>
+                '<button onclick="directory(this.dataset.key)" data-key="' +
+                k +
+                '">' +
+                t +
+                "</button>",
+            )
+            .join("") +
+          "</div><details open><summary>Профиль и внешний вид</summary><div class=grid>" +
           field("uname", "Имя и фамилия", u.name) +
           field("scale", "Масштаб, % · 75–175", u.scale, "number") +
           Object.entries({
             light: "Светлая тема",
+            colors: "Цвета фирм",
+            copyButtons: "Кнопки копирования номеров",
             tight: "Компактные строки",
             animations: "Анимации интерфейса",
             tray: "Крестик сворачивает в трей",
             notify: "Уведомления о новых УПД",
             startMine: "Только мои при запуске",
           })
-            .map(([k, t]) => box(k, t, k === "startMine" ? u.mine : u[k]))
+            .map(([k, t]) =>
+              box(
+                k,
+                t,
+                k === "startMine"
+                  ? u.mine
+                  : k === "colors"
+                    ? u.colors !== false
+                    : u[k],
+              ),
+            )
             .join("") +
-          "</div><details><summary>Столбцы и порядок</summary>" +
-          field(
-            "cols",
-            "Ключи через запятую · " +
-              Object.keys(labels).slice(0, 11).join(", "),
-            (
-              u.columns || [
-                "created",
-                "num",
-                "firm",
-                "lpu",
-                "contract",
-                "manager",
-                "author",
-              ]
-            ).join(", "),
-          ) +
+          '</div></details><details><summary>Столбцы таблицы</summary><small>Порядок меняется перетаскиванием заголовков. Кто и когда выгрузил УПД, видно во всех записях.</small><div class="grid">' +
+          [...new Set([...visible(u), ...columnKeys])]
+            .map((k) => box("col-" + k, labels[k], visible(u).includes(k)))
+            .join("") +
+          "</div>" +
           "</details><small>Сохранится также текущая сортировка и группировка</small>" +
           buttons() +
-          '<div class=line><button onclick="switchUser()">Сменить профиль</button><button onclick="directories()">Справочники</button><button onclick="sessions()">Сеансы</button><button onclick="help()">F1 Справка</button><button onclick="native(\'quit\',\'\')">Выход</button></div>' +
+          '<div class=line><button onclick="switchUser()">Сменить профиль</button><button onclick="sessions()">Сеансы</button><button onclick="help()">F1 Справка</button><button onclick="native(\'quit\',\'\')">Выход</button></div>' +
           "<details><summary>База и обновления · " +
           meta.version +
           "</summary><p>" +
@@ -1315,13 +1506,10 @@
           "</details>",
         () => {
           let columns = [
-            ...new Set(
-              val("cols")
-                .split(",")
-                .map((x) => x.trim())
-                .filter((k) => Object.keys(labels).slice(0, 11).includes(k)),
-            ),
-          ];
+            ...$("panel").querySelectorAll('input[id^="col-"]:checked'),
+          ].map((e) => e.id.slice(4));
+          if (!columns.some((k) => !["by", "when"].includes(k)))
+            return error("Выберите хотя бы один столбец для очереди");
           if (!columns.length || !val("uname"))
             return error("Проверьте имя и столбцы");
           commit((d) => {
@@ -1334,8 +1522,17 @@
               sort,
               dir,
               columns,
+              customColumns: true,
             });
-            for (let k of ["light", "tight", "animations", "tray", "notify"])
+            for (let k of [
+              "colors",
+              "copyButtons",
+              "light",
+              "tight",
+              "animations",
+              "tray",
+              "notify",
+            ])
               t[k] = flag(k);
           });
         },
@@ -1379,90 +1576,172 @@
           () => native("quit", ""),
         );
     }
-    function directories() {
+    const sections = {
+      firm: "Настроить список фирм",
+      lpu: "Настроить список ЛПУ",
+      manager: "Настроить список менеджеров",
+    };
+    function directory(k) {
+      let items = dict(k);
+      let hidden = db.hidden
+        .filter((h) => h.startsWith(k + "|"))
+        .map((h) => h.slice(k.length + 1));
+      const usage = new Map();
+      for (const row of db.rows) {
+        if (row.deleted) continue;
+        const stat = usage.get(row[k]) || { count: 0, last: 0 };
+        stat.count++;
+        stat.last = Math.max(stat.last, row.created);
+        usage.set(row[k], stat);
+      }
       modal(
-        "Справочники",
-        ["firm", "lpu", "manager"]
-          .map(
-            (k) =>
-              "<details><summary>" +
-              labels[k] +
-              "</summary><button onclick=\"addItem('" +
-              k +
-              "')\">＋ Добавить</button>" +
-              dict(k)
-                .map(
-                  (v, j) =>
-                    "<p>" +
-                    esc(v) +
-                    " " +
-                    (uid === 1
-                      ? "<button onclick=\"manage('" +
-                        k +
-                        "'," +
-                        j +
-                        ',false)">Объединить / изменить</button> <button onclick="manage(\'' +
-                        k +
-                        "'," +
-                        j +
-                        ',true)">Скрыть</button>'
-                      : "") +
-                    "</p>",
-                )
-                .join("") +
-              "</details>",
-          )
-          .join(""),
+        sections[k],
+        '<div class=line><button onclick="settings()">← Настройки</button><input id="lookup" class=grow placeholder="Поиск"><button class=primary id="addEntry">＋ Добавить</button></div><div class=directory id="entries"></div>',
       );
+      const refresh = () => directory(k);
+      $("addEntry").onclick = () => editEntry(k, "");
+      function render() {
+        const entries = $("entries");
+        entries.replaceChildren();
+        for (const [index, x] of [...items, ...new Set(hidden)].entries()) {
+          let inactive = index >= items.length;
+          const alias = k === "lpu" ? db.aliases[x] || "" : "";
+          if (!matches(x + " " + alias, val("lookup"))) continue;
+          const stat = usage.get(x);
+          const line = document.createElement("div");
+          line.className = "entry line";
+          line.innerHTML =
+            "<div class=grow>" +
+            (k === "firm" ? badge(x) : "<b>" + esc(x) + "</b>") +
+            (inactive ? " · Скрыто" : "") +
+            "<br><small>УПД · " +
+            (stat?.count || 0) +
+            (stat ? " · " + date(stat.last) : "") +
+            (alias ? " · " + esc(alias) : "") +
+            "</small></div>";
+          function action(title, fn) {
+            const button = document.createElement("button");
+            button.textContent = title;
+            button.onclick = fn;
+            line.append(button);
+          }
+          if (uid === 1) {
+            if (inactive)
+              action("Вернуть", () =>
+                commit((d) => {
+                  d.hidden = d.hidden.filter((h) => h !== k + "|" + x);
+                }, refresh),
+              );
+            else {
+              if (k === "firm")
+                for (const step of [-1, 1]) {
+                  const dest = index + step;
+                  if (dest >= 0 && dest < items.length)
+                    action(step < 0 ? "↑" : "↓", () =>
+                      commit((d) => {
+                        let a = items.slice();
+                        a.splice(dest, 0, a.splice(index, 1)[0]);
+                        d.firmOrder = a;
+                      }, refresh),
+                    );
+                }
+              action("Изменить", () => editEntry(k, x));
+              action("Скрыть", () => {
+                if (confirm("Скрыть из подсказок? Документы сохранятся."))
+                  commit((d) => {
+                    d.hidden.push(k + "|" + x);
+                    if (k === "firm")
+                      for (const u of d.users) if (u.firm === x) u.firm = "";
+                  }, refresh);
+              });
+            }
+          }
+          entries.append(line);
+        }
+        if (!entries.children.length) entries.textContent = "Нет записей";
+      }
+      $("lookup").oninput = render;
+      render();
     }
-    function addItem(k) {
+    function editEntry(k, x) {
+      const original = rev;
       modal(
-        "Добавить · " + labels[k],
-        field("item", "Название") +
-          (k === "lpu" ? field("alias", "Сокращения") : "") +
+        (x ? "Изменить" : "Добавить") + " · " + labels[k],
+        "<button class=flat id=back>← К списку</button><div class=grid>" +
+          field("item", "Название", x) +
+          (k === "lpu"
+            ? field("alias", "Сокращения для поиска", db.aliases[x] || "")
+            : "") +
+          (k === "firm"
+            ? field("color", "Цвет фирмы", colorFor(x), "color")
+            : "") +
+          "</div>" +
+          (x
+            ? "<small>Для объединения введите название существующей записи. Изменения затронут связанные УПД.</small>"
+            : "") +
           buttons(),
         () => {
-          let x = val("item");
-          if (!x) return;
-          commit((d) => {
-            d.extra ??= {};
-            (d.extra[k] ??= []).push(x);
-            d.hidden = d.hidden.filter((h) => h !== k + "|" + x);
-            if (k === "lpu") d.aliases[x] = val("alias");
-          }, directories);
+          let y = val("item");
+          if (!y) return error("Введите название");
+          if (original !== rev)
+            return error("База изменилась. Откройте справочник заново.");
+          const merging = y !== x && dict(k).includes(y);
+          if (!x && (merging || db.hidden.includes(k + "|" + y)))
+            return error(
+              "Название уже есть в справочнике. Проверьте скрытые записи.",
+            );
+          if (
+            merging &&
+            !confirm("Объединить «" + x + "» и «" + y + "» во всех документах?")
+          )
+            return;
+          commit(
+            (d) => {
+              d.extra ??= {};
+              d.extra[k] = [
+                ...new Set([...(d.extra[k] || []).filter((s) => s !== x), y]),
+              ];
+              d.hidden = d.hidden.filter((h) => h !== k + "|" + y);
+              if (k === "lpu") {
+                let aliases = val("alias");
+                if (merging)
+                  aliases = [d.aliases[y], aliases].filter(Boolean).join(", ");
+                d.aliases[y] = aliases;
+                if (x && x !== y) delete d.aliases[x];
+              }
+              if (k === "firm") {
+                d.colors ??= {};
+                if (!merging) d.colors["firm:" + y] = val("color");
+                if (x && x !== y) {
+                  delete d.colors["firm:" + x];
+                  d.firmOrder = [
+                    ...new Set(dict(k).map((s) => (s === x ? y : s))),
+                  ];
+                  for (const u of d.users) if (u.firm === x) u.firm = y;
+                }
+              }
+              if (x && x !== y)
+                for (const t of d.rows)
+                  if (t[k] === x) {
+                    t[k] = y;
+                    t.history.push(
+                      date(Date.now()) +
+                        " · " +
+                        nameOf(uid) +
+                        " · " +
+                        labels[k] +
+                        " " +
+                        x +
+                        " → " +
+                        y,
+                    );
+                  }
+            },
+            () => directory(k),
+          );
         },
       );
-    }
-    function manage(k, j, hide) {
-      let x = dict(k)[j];
-      modal(
-        x,
-        hide
-          ? "Скрыть из подсказок? Старые документы сохранятся."
-          : field("item", "Новое или существующее название", x),
-        () => {},
-      );
-      $("panel").insertAdjacentHTML(
-        "beforeend",
-        buttons("saveForm", "Подтвердить"),
-      );
-      $("panel").onsave = () => {
-        let y = hide ? "" : val("item");
-        if (!hide && (!y || y === x)) return;
-        commit((d) => {
-          d.hidden.push(k + "|" + x);
-          if (y) {
-            d.extra ??= {};
-            (d.extra[k] ??= []).push(y);
-            for (let t of d.rows)
-              if (t[k] === x) {
-                t[k] = y;
-                log(t, x + " → " + y);
-              }
-          }
-          if (k === "firm") for (let u of d.users) if (u.firm === x) u.firm = y;
-        }, directories);
-      };
+      $("back").onclick = () => directory(k);
     }
     function help() {
       modal(
