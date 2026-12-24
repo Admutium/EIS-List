@@ -550,6 +550,7 @@
             }
             last = db.rows.length;
             draw();
+            if ($("panel").open) renderDeletions();
           } else if (!$("panel").open) {
             if (db.users[r.remember - 1]) enter(r.remember);
             else login();
@@ -1144,6 +1145,7 @@
       if (uid && !$("panel").open) edit(0);
     }
     function edit(i, clone = false) {
+      if (row(i)?.deleted) return;
       let again = false;
       let old = row(i),
         r = old || {},
@@ -1353,9 +1355,150 @@
       t.history.push(date(Date.now()) + " · " + nameOf(uid) + " · " + text);
       if (!t.people.includes(uid)) t.people.push(uid);
     }
+    function deletionEvents(t) {
+      const events = [];
+      t.history.forEach((line, index) => {
+        const saved = t.deletionLog?.[index];
+        if (saved) {
+          events.push(saved);
+          return;
+        }
+        // Prior releases recorded the local timestamp and displayed name only.
+        const match = line.match(
+          /^(\d{1,2})\.(\d{1,2})\.(\d{2,4}),?\s+(\d{1,2}):(\d{2}) · (.+) · Удаление (✓|—)$/,
+        );
+        if (!match) return;
+        const [, day, month, year, hour, minute, name, mark] = match;
+        events.push({
+          time: new Date(
+            +year + (year.length === 2 ? 2000 : 0),
+            month - 1,
+            +day,
+            +hour,
+            +minute,
+          ).getTime(),
+          name,
+          deleted: mark === "✓",
+        });
+      });
+      return events;
+    }
+    function deletionHistory(query = "", onlyTrash = false) {
+      if (uid !== 1) return;
+      modal(
+        "История удалений · все сотрудники",
+        '<div class=line><button onclick="settings()">← Настройки</button><input id="auditSearch" class=grow type=search placeholder="УПД, фирма, ЛПУ или сотрудник">' +
+          box("onlyTrash", "Только в корзине", onlyTrash) +
+          '</div><div class=directory id="audit"></div>',
+      );
+      $("auditSearch").value = query;
+      $("auditSearch").oninput = $("onlyTrash").onchange = renderDeletions;
+      renderDeletions();
+    }
+    function renderDeletions() {
+      if (uid !== 1 || !$("audit")) return;
+      const query = val("auditSearch");
+      const records = [];
+      for (const t of db.rows) {
+        if (flag("onlyTrash") && !t.deleted) continue;
+        const events = deletionEvents(t).reverse();
+        if (!events.length && !t.deleted) continue;
+        if (
+          query &&
+          ![
+            t.num,
+            t.firm,
+            t.lpu,
+            ...events.flatMap((e) => [e.name, e.num, e.firm]),
+          ].some((x) => matches(x || "", query))
+        )
+          continue;
+        records.push({ t, events });
+      }
+      records.sort(
+        (a, b) => (b.events[0]?.time || 0) - (a.events[0]?.time || 0),
+      );
+      $("audit").innerHTML =
+        records
+          .map(({ t, events }) => {
+            const lines = events
+              .map((e) => {
+                const actor = esc(e.name) + (e.user ? " #" + e.user : "");
+                const original =
+                  e.num && (e.num !== t.num || e.firm !== t.firm)
+                    ? " · УПД " + esc(e.num) + " · " + esc(e.firm)
+                    : "";
+                return (
+                  "<div>" +
+                  date(e.time) +
+                  " · " +
+                  actor +
+                  (e.deleted ? " · Удаление" : " · Восстановление") +
+                  original +
+                  "</div>"
+                );
+              })
+              .join("");
+            return (
+              "<article><div class=line><b class=grow>УПД " +
+              esc(t.num) +
+              " · " +
+              esc(t.firm) +
+              " · " +
+              esc(t.lpu || "Без ЛПУ") +
+              "</b>" +
+              (t.deleted
+                ? '<button onclick="restoreRecord(' +
+                  t.id +
+                  "," +
+                  t.history.length +
+                  ')">Восстановить</button>'
+                : "<b class=status>Восстановлено</b>") +
+              "</div>" +
+              (lines || "Сведения об удалении отсутствуют") +
+              "<details><summary>Полная история</summary><pre>" +
+              esc([...t.history].reverse().join("\n\n")) +
+              "</pre></details></article>"
+            );
+          })
+          .join("") || "<p>Нет записей</p>";
+    }
+    function restoreRecord(id, length) {
+      if (uid !== 1 || !row(id)?.deleted) return;
+      const query = val("auditSearch"),
+        onlyTrash = flag("onlyTrash");
+      if (
+        !confirm("Восстановить УПД " + row(id).num + " · " + row(id).firm + "?")
+      )
+        return;
+      commit(
+        (d) => {
+          const t = d.rows[id - 1];
+          if (!t.deleted || t.history.length !== length)
+            throw "Запись изменилась. Откройте историю повторно.";
+          recordDeletion(t, false);
+        },
+        () => deletionHistory(query, onlyTrash),
+      );
+    }
+    function recordDeletion(t, deleted) {
+      t.deleted = deleted;
+      t.deletionLog ??= {};
+      t.deletionLog[t.history.length] = {
+        time: Date.now(),
+        user: uid,
+        name: nameOf(uid),
+        deleted,
+        num: t.num,
+        firm: t.firm,
+      };
+      log(t, deleted ? "Удаление ✓" : "Удаление —");
+    }
     function change(i, k) {
       commit((d) => {
         let t = d.rows[i - 1];
+        if (t.deleted) throw "УПД уже в корзине";
+        if (k === "deleted") return recordDeletion(t, true);
         t[k] = !t[k];
         log(t, (labels[k] || "Удаление") + " " + (t[k] ? "✓" : "—"));
       });
@@ -1388,6 +1531,7 @@
       );
     }
     function more(i) {
+      if (row(i)?.deleted) return;
       let r = row(i);
       modal(
         "УПД " + r.num + " · " + r.firm,
@@ -1434,7 +1578,12 @@
       native("hide", String(u.tray));
       modal(
         "Настройки · #" + uid + (uid === 1 ? " · Администратор" : ""),
-        '<div class="line sections">' +
+        (uid === 1
+          ? '<button id="deletions" onclick="deletionHistory()">История удалений · в корзине ' +
+            db.rows.filter((t) => t.deleted).length +
+            "</button>"
+          : "") +
+          '<div class="line sections">' +
           Object.entries(sections)
             .map(
               ([k, t]) =>
@@ -1490,18 +1639,7 @@
           esc(meta.update) +
           "</p><button onclick=\"native('update','');dismiss();toast('Проверка запущена')\">Проверить GitHub</button> " +
           (uid === 1
-            ? '<button onclick="backup()">Создать копию</button><h4>Корзина</h4>' +
-              db.rows
-                .filter((t) => t.deleted)
-                .map(
-                  (t) =>
-                    '<button onclick="change(' +
-                    t.id +
-                    ",'deleted')\">Восстановить " +
-                    esc(t.num) +
-                    "</button>",
-                )
-                .join("")
+            ? '<button onclick="backup()">Создать копию</button>'
             : "") +
           "</details>",
         () => {
