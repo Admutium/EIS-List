@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
@@ -19,6 +20,7 @@ type Database struct {
 }
 
 var folder string
+var cleanupFailed atomic.Bool
 
 func file(name string) string { return filepath.Join(folder, name) }
 func replace(path string, b []byte) error {
@@ -43,7 +45,13 @@ func replace(path string, b []byte) error {
 func backup(name string, b []byte) error {
 	p := file("Backups/" + name + ".json")
 	if _, e := os.Stat(p); errors.Is(e, os.ErrNotExist) {
-		return replace(p, b)
+		if err := replace(p, b); err != nil {
+			return err
+		}
+		if len(name) == 10 {
+			cleanupFailed.Store(pruneDaily(time.Now()) != nil)
+		}
+		return nil
 	} else {
 		return e
 	}

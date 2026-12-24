@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestConcurrentWrites(t *testing.T) {
@@ -65,5 +66,45 @@ func TestUpdate(t *testing.T) {
 	os.WriteFile(p, []byte("MZmodified"), 0600)
 	if cached() != "" {
 		t.Fatal("accepted modified binary")
+	}
+}
+
+func TestRetention(t *testing.T) {
+	folder = t.TempDir()
+	if err := os.Mkdir(file("Backups"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 3, 15, 12, 0, 0, 0, time.UTC)
+	create := func(name string) {
+		t.Helper()
+		if err := os.WriteFile(file("Backups/"+name+".json"), []byte(`{"Rev":1,"Data":{"users":[],"rows":[]}}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create("2020-01-01_120000.000")
+	for i := 0; i < 10; i++ {
+		create(now.AddDate(-2, 0, i).Format("2006-01-02"))
+	}
+	if err := pruneDaily(now); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := os.ReadDir(file("Backups")); len(a) != 11 {
+		t.Fatal(len(a))
+	}
+	for i := 0; i < 420; i++ {
+		create(now.AddDate(0, 0, -i).Format("2006-01-02"))
+	}
+	if err := pruneDaily(now); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"2020-01-01_120000.000", "2025-04-30", "2026-02-14", "2026-03-15"} {
+		if _, err := os.Stat(file("Backups/" + name + ".json")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"2025-03-31", "2025-04-29", "2026-02-13"} {
+		if _, err := os.Stat(file("Backups/" + name + ".json")); !os.IsNotExist(err) {
+			t.Fatal(name)
+		}
 	}
 }

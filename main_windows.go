@@ -38,13 +38,20 @@ func main() {
 	if e := os.MkdirAll(cache, 0700); e != nil {
 		fatal(e.Error())
 	}
-	if len(os.Args) == 3 && os.Args[1] == "--base" {
+	launcher := exe
+	restarting := len(os.Args) == 5 && os.Args[4] == "--restart"
+	if len(os.Args) >= 3 && os.Args[1] == "--base" {
 		base = os.Args[2]
+		launcher = filepath.Join(base, "EIS-List.exe")
+		if len(os.Args) >= 4 {
+			launcher = os.Args[3]
+		}
 	} else if path := cached(); path != "" {
-		if exec.Command(path, "--base", base).Start() == nil {
+		if exec.Command(path, "--base", base, launcher).Start() == nil {
 			return
 		}
 	}
+	event := claimWindow(restarting)
 	folder = filepath.Join(base, "Data")
 	if e := os.MkdirAll(file("Backups"), 0755); e != nil {
 		fatal(e.Error())
@@ -57,16 +64,44 @@ func main() {
 		fatal("Требуется Microsoft Edge WebView2 Runtime")
 	}
 	h := uintptr(w.Window())
+	restoreWindow(h)
+	mini := false
+	saveWindow := func() {
+		if !mini {
+			rememberWindow(h)
+		}
+	}
+	w.Bind("makeShortcut", func() string { return shortcut(launcher) })
 	var hide atomic.Bool
 	var prev uintptr
 	prev = call("SetWindowLongPtrW", h, ^uintptr(3), syscall.NewCallback(func(hwnd, msg, wp, lp uintptr) uintptr {
+		if msg == 16 || msg == 17 {
+			saveWindow()
+		}
 		if msg == 16 && hide.Load() {
 			call("ShowWindow", hwnd, 0)
 			return 0
 		}
 		return call("CallWindowProcW", prev, hwnd, msg, wp, lp)
 	}))
-	show := func() { w.Dispatch(func() { call("ShowWindow", h, 9); call("SetForegroundWindow", h) }) }
+	show := func() {
+		w.Dispatch(func() {
+			if call("IsIconic", h) != 0 {
+				call("ShowWindow", h, 9)
+			} else {
+				call("ShowWindow", h, 5)
+			}
+			call("SetForegroundWindow", h)
+		})
+	}
+	go func() {
+		for {
+			if _, err := windows.WaitForSingleObject(event, windows.INFINITE); err != nil {
+				return
+			}
+			show()
+		}
+	}()
 	host, _ := os.Hostname()
 	session := file("Sessions/" + host + "-" + strconv.Itoa(os.Getpid()) + ".json")
 	defer os.Remove(session)
@@ -94,7 +129,7 @@ func main() {
 		if path == "" || filepath.Base(path) != tag+".exe" {
 			return "Проверка обновления не пройдена. Повторите проверку GitHub."
 		}
-		if err := exec.Command(path, "--base", base).Start(); err != nil {
+		if err := exec.Command(path, "--base", base, launcher, "--restart").Start(); err != nil {
 			return err.Error()
 		}
 		w.Terminate()
@@ -162,9 +197,14 @@ func main() {
 			hide.Store(value == "true")
 		case "mini":
 			if value == "true" {
+				saveWindow()
+				mini = true
+				call("ShowWindow", h, 9)
 				call("SetWindowPos", h, ^uintptr(0), 25, 25, 390, 780, 0)
 			} else {
 				call("SetWindowPos", h, ^uintptr(1), 25, 25, 1280, 800, 0)
+				mini = false
+				restoreWindow(h)
 			}
 		case "tip":
 			tray.SetTooltip(value)
@@ -172,10 +212,10 @@ func main() {
 			call("FlashWindow", h, 1)
 		}
 	})
-	w.Bind("syncDB", func(id, rev int, change, profile string) {
+	w.Bind("syncDB", func(id, rev int, change, profile string, editing int) {
 		go func() {
 			d, e := transact(rev, change)
-			result := map[string]any{"db": d, "version": version, "update": status.Load().(UpdateInfo).Status, "host": host, "folder": folder}
+			result := map[string]any{"cleanupFailed": cleanupFailed.Load(), "windows": systemInfo(), "db": d, "version": version, "update": status.Load().(UpdateInfo).Status, "host": host, "folder": folder}
 			saved, _ := os.ReadFile(filepath.Join(cache, "profile"))
 			result["remember"], _ = strconv.Atoi(string(saved))
 			if rev < 0 {
@@ -186,7 +226,7 @@ func main() {
 				result["error"] = e.Error()
 			} else {
 				if profile != "" {
-					p, _ := json.Marshal([]string{host, profile})
+					p, _ := json.Marshal([]string{host, profile, version, strconv.Itoa(editing)})
 					replace(session, p)
 				} else {
 					os.Remove(session)
@@ -197,7 +237,13 @@ func main() {
 					if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) < 30*time.Second {
 						b, _ := os.ReadFile(file("Sessions/" + entry.Name()))
 						var pair []string
-						if json.Unmarshal(b, &pair) == nil && len(pair) == 2 {
+						if json.Unmarshal(b, &pair) == nil && len(pair) >= 2 {
+							if len(pair) < 4 {
+								pair = append(pair[:2], "версия неизвестна", "0")
+							}
+							if entry.Name() == filepath.Base(session) {
+								pair[3] = "0"
+							}
 							online = append(online, pair)
 						}
 					}
@@ -225,6 +271,7 @@ func main() {
 	}()
 	w.SetHtml(page)
 	w.Run()
+	saveWindow()
 	tray.Quit()
 }
 

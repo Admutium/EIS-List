@@ -386,6 +386,33 @@
       vertical-align: middle;
       margin: 0;
     }
+    .urgentRow {
+      background: rgba(222, 50, 59, 0.23);
+      box-shadow: inset 4px 0 #ff7979;
+    }
+    .urgentRow:hover {
+      background: rgba(222, 50, 59, 0.33);
+    }
+    .star.flat {
+      color: #ffcb60;
+      font-size: 1.28em;
+      flex: none;
+      width: 38px;
+      text-align: center;
+    }
+    .light .star.flat {
+      color: #8e5600;
+    }
+    .choice {
+      display: flex;
+      align-items: center;
+    }
+    .choice button:first-child {
+      flex: 1;
+    }
+    #presence {
+      color: var(--accent);
+    }
   </style>
   <header>
     <button
@@ -528,7 +555,7 @@
     function request(change = "") {
       return new Promise((resolve) => {
         callbacks[++seq] = resolve;
-        syncDB(seq, rev, change, uid ? nameOf(uid) : "");
+        syncDB(seq, rev, change, uid ? nameOf(uid) : "", activeEdit());
       });
     }
     function error(s) {
@@ -569,6 +596,7 @@
             draft = JSON.parse(r.draft);
           } catch {}
         meta = r;
+        presence();
         $("state").textContent =
           "● Синхронизировано · В сети " + (r.online || []).length;
         if (r.db.Data) {
@@ -591,6 +619,7 @@
             }
             last = db.rows.length;
             draw();
+            presence();
             if ($("panel").open) renderDeletions();
           } else if (!$("panel").open) {
             if (db.users[r.remember - 1]) enter(r.remember);
@@ -598,12 +627,13 @@
           }
         }
       } catch (e) {
+        lastProblem = "чтение базы или связь";
         $("state").textContent = "⚠ Нет связи · " + e;
       } finally {
         busy = false;
       }
     }
-    async function commit(fn, after) {
+    async function commit(fn, after, keep = false, retry = null) {
       if (busy) {
         error("Идёт синхронизация. Повторите через секунду");
         return;
@@ -617,10 +647,22 @@
         db = next;
         rev = r.db.Rev;
         last = db.rows.length;
-        $("panel").close();
+        if (!keep) $("panel").close();
         if (uid) draw();
         after?.();
       } catch (e) {
+        lastProblem = String(e).startsWith("База изменилась")
+          ? "конкурирующая запись"
+          : "сохранение";
+        if (retry && lastProblem === "конкурирующая запись") {
+          busy = false;
+          const old = rev;
+          await poll();
+          if (rev !== old && $("panel").open) {
+            setTimeout(retry, 0);
+            return;
+          }
+        }
         error(e);
       } finally {
         busy = false;
@@ -736,6 +778,7 @@
       document.onmouseup = () => {
         document.onmousemove = document.onmouseup = null;
         let width = cell.offsetWidth;
+        if (width === w) return;
         commit((d) => {
           let u = d.users[uid - 1];
           u.widths ??= {};
@@ -940,13 +983,13 @@
                 '<th draggable="true" data-col="' +
                 k +
                 '" title="Перетащите для перемещения, нажмите для сортировки" style="min-width:' +
-                (u.widths?.[k] || 0) +
+                (u.widths?.[k] || (k === "firm" ? 135 : 0)) +
                 'px" onclick="order(\'' +
                 k +
                 "')\">" +
                 labels[k] +
                 (sort === k ? (dir === 1 ? " ↑" : " ↓") : "") +
-                '<i style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;border-right:1px solid var(--line)" onclick="event.stopPropagation()" onmousedown="resizeColumn(event,\'' +
+                '<i style="position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;border-right:1px solid var(--line)" onclick="event.stopPropagation()" ondblclick="fitColumn(event)" onmousedown="resizeColumn(event,\'' +
                 k +
                 "')\"></i></th>",
             )
@@ -974,11 +1017,18 @@
         for (let r of items) {
           let i = r.id,
             icons =
+              '<span data-viewer="' +
+              i +
+              '"></span>' +
               (r.urgent ? priorityIcon : "") +
               (r.close ? " 🔒" : "") +
               (r.comment ? " 💬" : "") +
               (r.notes[uid] ? " 📝" : "");
-          const rowClass = r.by ? ' class="uploaded"' : "";
+          const rowClass = r.by
+            ? ' class="uploaded"'
+            : r.urgent
+              ? ' class="urgentRow"'
+              : "";
           let actions =
             folderButton(r) +
             (r.by ? '<span class="status">✓ Выгружено</span>' : "") +
@@ -1065,6 +1115,7 @@
         ? html + (mini ? "" : "</tbody></table>")
         : "<center><h3>Нет записей</h3>Добавьте УПД или измените фильтры</center>";
       enableDrag();
+      presence();
       $("count").textContent =
         "Показано " +
         rows.length +
@@ -1140,6 +1191,203 @@
     function saveForm() {
       $("panel").onsave?.();
     }
+    function activeEdit() {
+      return $("panel").open ? Number($("presence")?.dataset.id || 0) : 0;
+    }
+    function editors(id) {
+      return (meta.online || [])
+        .filter((a) => Number(a[3]) === id)
+        .map((a) => a[1] + " (" + a[0] + ")")
+        .join(", ");
+    }
+    function presence() {
+      const id = activeEdit();
+      if (id) {
+        const t = row(id),
+          names = editors(id);
+        $("presence").textContent = [
+          names ? "Карточку также открыли: " + names : "",
+          t.deleted
+            ? "Запись удалена. Сохранение недоступно."
+            : t.by
+              ? "Выгружено · " + nameOf(t.by) + " · " + date(t.when)
+              : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      }
+      for (const el of document.querySelectorAll("[data-viewer]")) {
+        const names = editors(Number(el.dataset.viewer));
+        el.textContent = names ? " 👤" : "";
+        el.title = names ? "Открыли: " + names : "";
+      }
+    }
+    function mergeValue(title, base, local, remote) {
+      if (local === base || local === remote) return remote;
+      if (remote === base) return local;
+      const show = (v) =>
+        typeof v === "boolean" ? (v ? "Да" : "Нет") : v || "Пусто";
+      return confirm(
+        "Одновременное изменение · " +
+          title +
+          "\nБыло: " +
+          show(base) +
+          "\nВ базе: " +
+          show(remote) +
+          "\nВаше значение: " +
+          show(local) +
+          "\n\nОК — сохранить ваше значение. Отмена — оставить значение из базы.",
+      )
+        ? local
+        : remote;
+    }
+    function favorite(x) {
+      return me().favorites?.includes(x);
+    }
+    function star(x, refresh) {
+      const button = document.createElement("button");
+      button.className = "star flat";
+      button.textContent = favorite(x) ? "★" : "☆";
+      button.title = favorite(x)
+        ? "Убрать из избранного"
+        : "Добавить в избранное";
+      button.onmousedown = (e) => e.preventDefault();
+      button.onclick = () =>
+        commit(
+          (d) => {
+            const u = d.users[uid - 1],
+              items = new Set(u.favorites);
+            if (items.has(x)) items.delete(x);
+            else items.add(x);
+            u.favorites = [...items];
+          },
+          refresh,
+          true,
+        );
+      return button;
+    }
+    function fitColumn(e) {
+      e.stopPropagation();
+      const th = e.target.closest("th");
+      let width = 0;
+      const probe = document.createElement("table");
+      probe.style.cssText =
+        "position:fixed;visibility:hidden;width:max-content;white-space:nowrap;top:0";
+      document.body.append(probe);
+      for (const tr of th.closest("table").rows) {
+        if (tr.classList.contains("group")) continue;
+        const cell = tr.cells[th.cellIndex].cloneNode(true);
+        cell.style.cssText = "max-width:none;min-width:0;white-space:nowrap";
+        probe.insertRow().append(cell);
+      }
+      width = Math.min(600, probe.offsetWidth + 4);
+      probe.remove();
+      commit((d) => {
+        const u = d.users[uid - 1];
+        u.widths ??= {};
+        u.widths[th.dataset.col] = width;
+      });
+    }
+    function stats() {
+      if (uid !== 1) return;
+      modal(
+        "Статистика",
+        '<div class="line"><select id="period"><option value="month">Месяц</option><option value="day">День</option><option value="all">Всё время</option><option value="range">Свой период</option></select>' +
+          field("since", "С", today().slice(0, 7) + "-01", "date") +
+          field("until", "По", today(), "date") +
+          '</div><div id="report"></div>',
+      );
+      function render() {
+        const from = val("since"),
+          to = val("until");
+        const within = (t) => {
+          if (!t) return false;
+          const day = new Date(t).toLocaleDateString("sv-SE");
+          return (!from || day >= from) && (!to || day <= to);
+        };
+        const firms = new Map(),
+          users = new Map(),
+          total = [0, 0, 0];
+        function add(map, key, i) {
+          if (!map.has(key)) map.set(key, [0, 0, 0]);
+          map.get(key)[i]++;
+        }
+        for (const t of db.rows) {
+          if (t.deleted) continue;
+          const created = within(t.created);
+          [created, within(t.when) && !!t.by, created && !t.by].forEach(
+            (yes, i) => {
+              if (yes) {
+                total[i]++;
+                add(firms, t.firm, i);
+                add(users, i === 1 ? t.by : t.author, i);
+              }
+            },
+          );
+        }
+        function line(title, counts) {
+          return (
+            "<tr><td>" +
+            esc(title) +
+            "</td>" +
+            counts.map((n) => "<td>" + n + "</td>").join("") +
+            "</tr>"
+          );
+        }
+        function table(title, map) {
+          return (
+            "<table><tr><th>" +
+            title +
+            "</th><th>Добавлено</th><th>Выгружено</th><th>В очереди</th></tr>" +
+            [...map]
+              .map(([k, a]) => line(map === users ? nameOf(k) : k, a))
+              .join("") +
+            line("Итого", total) +
+            "</table>"
+          );
+        }
+        $("report").innerHTML =
+          from && to && from > to
+            ? "Проверьте даты"
+            : "<p>Учитываются действующие записи. В очереди — ещё не выгруженные из добавленных за период. Выгрузки считаются по дате последней действующей отметки.</p>" +
+              table("Фирма", firms) +
+              "<br>" +
+              table("Сотрудник", users);
+      }
+      $("period").onchange = () => {
+        let p = val("period");
+        if (p !== "range") {
+          $("since").value =
+            p === "all"
+              ? ""
+              : p === "day"
+                ? today()
+                : today().slice(0, 7) + "-01";
+          $("until").value = p === "all" ? "" : today();
+        }
+        render();
+      };
+      $("since").onchange = $("until").onchange = () => {
+        $("period").value = "range";
+        render();
+      };
+      render();
+    }
+    function diagnostic() {
+      const text = [
+        "ЕИС-Лист " + meta.version,
+        meta.windows,
+        "Размер базы, байт: " + (meta.size || 0),
+        "Сеансов: " + (meta.online || []).length,
+        "Синхронизация: " +
+          ($("state").textContent.startsWith("⚠") ? "ошибка" : "ОК"),
+        "Очистка копий: " + (meta.cleanupFailed ? "ошибка" : "ОК"),
+        "Последняя ошибка: " + lastProblem,
+      ].join("\n");
+      native("copy", text);
+      error("Диагностика скопирована");
+    }
+    let lastProblem = "нет";
     function suggest(k) {
       let x = val(k),
         a = dict(k.slice(1)).filter((v) =>
@@ -1152,6 +1400,8 @@
             Number((t.match(/\d+/g) || []).includes(num)) -
             Number((s.match(/\d+/g) || []).includes(num)),
         );
+      if (k === "elpu")
+        a.sort((x, y) => Number(!!favorite(y)) - Number(!!favorite(x)));
       $(k + "List").innerHTML = a
         .slice(0, 6)
         .map(
@@ -1163,6 +1413,20 @@
             "</button>",
         )
         .join("");
+      if (k === "elpu")
+        for (const button of [...$("elpuList").children]) {
+          const wrap = document.createElement("div");
+          wrap.className = "choice";
+          button.replaceWith(wrap);
+          button.onclick = () => {
+            $("elpu").value = button.textContent;
+            $("elpuList").replaceChildren();
+          };
+          wrap.append(
+            button,
+            star(button.textContent, () => suggest(k)),
+          );
+        }
     }
     function saveDraft() {
       if (!$("enum")) return;
@@ -1190,6 +1454,7 @@
     function edit(i, clone = false) {
       if (row(i)?.deleted) return;
       let again = false;
+      let retries = 0;
       let old = row(i),
         r = old || {},
         fresh = !i || clone;
@@ -1258,10 +1523,32 @@
           ])
             v[k] = val("e" + k);
           for (let k of ["joint", "urgent", "close"]) v[k] = flag(k);
-          if (!fresh && r.by && uid !== 1 && v.num !== r.num)
-            return error(
-              "Номер выгруженного УПД может менять только администратор",
+          let note = val("note");
+          if (!fresh) {
+            const latest = row(i);
+            if (latest.deleted)
+              return error("Запись удалена. Сохранение невозможно.");
+            if (latest.by && uid !== 1 && v.num !== r.num)
+              return error(
+                "Изменить номер после выгрузки может только администратор",
+              );
+            if (
+              latest.by &&
+              latest.when !== r.when &&
+              !confirm(
+                "УПД уже выгружен. Сохранить правки с сохранением статуса?",
+              )
+            )
+              return;
+            for (const k in v)
+              v[k] = mergeValue(labels[k], r[k], v[k], latest[k]);
+            note = mergeValue(
+              "Личная заметка",
+              r.notes[uid] || "",
+              note,
+              latest.notes[uid] || "",
             );
+          }
           if (!v.num || !v.firm || !v.day)
             return error("Укажите номер УПД, фирму и дату");
           if (!v.lpu && (fresh || r.lpu) && !confirm("Сохранить без ЛПУ?"))
@@ -1307,14 +1594,13 @@
                     notes: {},
                   }
                 : d.rows[i - 1];
-              if (!fresh && t.history.length !== r.history.length)
-                throw "Коллега изменил запись. Сверьте данные и откройте её заново.";
+              if (t.deleted) throw "Запись удалена";
               let changes = Object.keys(v)
                 .filter((k) => t[k] !== v[k])
                 .map((k) => labels[k] + " " + (t[k] ?? "") + " → " + v[k]);
 
               Object.assign(t, v);
-              t.notes[uid] = val("note");
+              t.notes[uid] = note;
               log(
                 t,
                 fresh
@@ -1337,9 +1623,24 @@
                 'УПД сохранён · <button onclick="edit(0)">Добавить ещё</button>',
               );
             },
+            false,
+            !fresh && retries++ < 2
+              ? () => {
+                  if (activeEdit() === i) saveForm();
+                }
+              : null,
           );
         },
       );
+      if (!fresh) {
+        $("panel")
+          .querySelector("hr")
+          .insertAdjacentHTML(
+            "afterend",
+            '<div id="presence" data-id="' + i + '"></div>',
+          );
+        presence();
+      }
       $("day").readOnly = true;
       $("day").ondblclick = () => {
         $("day").readOnly = false;
@@ -1813,6 +2114,7 @@
           },
         );
       } catch (e) {
+        lastProblem = "операция с папкой документов";
         error(e);
       } finally {
         workingFiles = false;
@@ -1899,7 +2201,7 @@
       modal(
         "Настройки · #" + uid + (uid === 1 ? " · Администратор" : ""),
         (uid === 1
-          ? '<button id="docSettings" onclick="folderSettings()">Папки и документы</button> <button id="deletions" onclick="deletionHistory()">История удалений · в корзине ' +
+          ? '<button onclick="stats()">Статистика</button> <button id="docSettings" onclick="folderSettings()">Папки и документы</button> <button id="deletions" onclick="deletionHistory()">История удалений · в корзине ' +
             db.rows.filter((t) => t.deleted).length +
             "</button>"
           : "") +
@@ -1946,7 +2248,7 @@
           "</div>" +
           "</details><small>Сохранится также текущая сортировка и группировка</small>" +
           buttons() +
-          '<div class=line><button onclick="switchUser()">Сменить профиль</button><button onclick="sessions()">Сеансы</button><button onclick="help()">F1 Справка</button><button onclick="native(\'quit\',\'\')">Выход</button></div>' +
+          '<div class=line><button onclick="makeShortcut().then(error)">Создать ярлык на рабочем столе</button><button onclick="diagnostic()">Скопировать диагностику</button><button onclick="switchUser()">Сменить профиль</button><button onclick="sessions()">Сеансы</button><button onclick="help()">F1 Справка</button><button onclick="native(\'quit\',\'\')">Выход</button></div>' +
           "<details><summary>База и обновления · " +
           meta.version +
           "</summary><p>" +
@@ -2017,7 +2319,7 @@
       modal(
         "Сеансы",
         (meta.online || [])
-          .map((a) => "<p>" + esc(a.join(" · ")) + "</p>")
+          .map((a) => "<p>" + esc(a.slice(0, 3).join(" · ")) + "</p>")
           .join("") +
           '<button onclick="kick(false)">Завершить все мои сеансы</button> ' +
           (uid === 1
@@ -2064,6 +2366,10 @@
       const refresh = () => directory(k);
       $("addEntry").onclick = () => editEntry(k, "");
       function render() {
+        if (k === "lpu")
+          items = dict(k).sort(
+            (a, b) => Number(!!favorite(b)) - Number(!!favorite(a)),
+          );
         const entries = $("entries");
         entries.replaceChildren();
         for (const [index, x] of [...items, ...new Set(hidden)].entries()) {
@@ -2088,6 +2394,7 @@
             button.onclick = fn;
             line.append(button);
           }
+          if (k === "lpu" && !inactive) line.append(star(x, render));
           if (uid === 1) {
             if (inactive)
               action("Вернуть", () =>
@@ -2166,6 +2473,12 @@
               ];
               d.hidden = d.hidden.filter((h) => h !== k + "|" + y);
               if (k === "lpu") {
+                if (x && x !== y)
+                  for (const u of d.users)
+                    if (u.favorites)
+                      u.favorites = [
+                        ...new Set(u.favorites.map((v) => (v === x ? y : v))),
+                      ];
                 let aliases = val("alias");
                 if (merging)
                   aliases = [d.aliases[y], aliases].filter(Boolean).join(", ");
