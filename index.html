@@ -197,15 +197,39 @@
         transform: translateY(4px);
       }
     }
-    .priority {
-      display: inline-block;
-      width: 1.15em;
-      height: 1.15em;
-      vertical-align: -0.2em;
-      color: #ff9087;
+    .record-mark {
+      width: 20px;
+      height: 20px;
+      vertical-align: middle;
+      flex-shrink: 0;
     }
-    .light .priority {
-      color: #b93d43;
+    td .record-mark,
+    article .record-mark {
+      margin-left: 5px;
+    }
+    .mark-urgent {
+      color: #ff8985;
+    }
+    .light .mark-urgent {
+      color: #d33a4b;
+    }
+    .mark-close {
+      color: #72e6c6;
+    }
+    .light .mark-close {
+      color: #008267;
+    }
+    .mark-scan {
+      color: #83caff;
+    }
+    .light .mark-scan {
+      color: #1974cf;
+    }
+    .mark-eisDraft {
+      color: #ffd06a;
+    }
+    .light .mark-eisDraft {
+      color: #b86a04;
     }
     .uploaded {
       background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -427,6 +451,57 @@
       cursor: progress;
     }
   </style>
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <symbol id="mark-urgent" viewBox="0 0 24 24">
+        <g stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 21V3" stroke="currentColor" stroke-width="2.6" />
+          <path
+            fill="currentColor"
+            d="M4 4Q8 1 13 3.5Q16 5 19.8 3.5Q21 3 21 4.5V14Q16.5 16.8 12 14.5Q8 12.5 4 15Z"
+          />
+        </g>
+      </symbol>
+      <symbol id="mark-close" viewBox="0 0 24 24">
+        <g stroke-linecap="round" stroke-linejoin="round">
+          <path
+            d="M7 11V8a5 5 0 0 1 10 0v3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.7"
+          />
+          <path
+            fill="currentColor"
+            fill-rule="evenodd"
+            d="M6 9h12q3 0 3 3v7q0 3-3 3H6q-3 0-3-3v-7q0-3 3-3ZM11 16.1V18a1 1 0 0 0 2 0v-1.9a2 2 0 1 0-2 0Z"
+          />
+        </g>
+      </symbol>
+      <symbol id="mark-scan" viewBox="0 0 24 24">
+        <g stroke-linecap="round" stroke-linejoin="round">
+          <path
+            stroke="currentColor"
+            stroke-width="2.5"
+            fill="none"
+            d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3M3 16v3q0 2 2 2h3m8 0h3q2 0 2-2v-3M2 12h20"
+          />
+          <path
+            fill="currentColor"
+            d="M7 9V7a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2Zm0 6h10v2a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1Z"
+          />
+        </g>
+      </symbol>
+      <symbol id="mark-eisDraft" viewBox="0 0 24 24">
+        <g stroke-linecap="round" stroke-linejoin="round">
+          <path
+            fill="currentColor"
+            d="M3.3 15.1 14 4.4l5.6 5.6L8.9 20.7l-6 1.2q-1 .2-.8-.8ZM15.5 2.9l.7-.7q1.6-1.6 3.2 0l2.4 2.4q1.6 1.6 0 3.2l-.7.7Z"
+          />
+          <path stroke="currentColor" stroke-width="2.5" d="M14 20.5h7" />
+        </g>
+      </symbol>
+    </defs>
+  </svg>
   <header>
     <button
       class="flat"
@@ -814,12 +889,20 @@
     }
     const contract = (r) =>
       [r.contract, r.joint ? "Ц" : ""].filter(Boolean).join(" ");
-    const marks = {
-      scan: '<span title="Есть скан" style="color:#569dee">▤</span>',
-      eisDraft: '<span title="Создан черновик" style="color:#df9e24">✎</span>',
+    const markNames = {
+      urgent: "Высокий приоритет",
+      close: "Закрытие контракта",
+      scan: labels.scan,
+      eisDraft: labels.eisDraft,
     };
-    const priorityIcon =
-      '<svg class="priority" role="img" aria-label="Высокий приоритет" viewBox="0 0 20 20"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 3v15"/><path fill="currentColor" d="M4 3Q8 1 11 3T18 3V12Q14 14 11 12T4 12Z"/></svg>';
+    const markKeys = Object.keys(markNames);
+    const marks = Object.fromEntries(
+      markKeys.map((k) => [
+        k,
+        `<svg class="record-mark mark-${k}" role="img" aria-label="${markNames[k]}"><title>${markNames[k]}</title><use href="#mark-${k}"/></svg>`,
+      ]),
+    );
+    const triStateMarks = ["scan", "eisDraft"];
     function switchTheme() {
       commit((d) => {
         const u = d.users[uid - 1];
@@ -1002,7 +1085,7 @@
           (!filter.mine || r.by === uid) &&
           (!filter.from || r.day >= filter.from) &&
           (!filter.to || r.day <= filter.to) &&
-          Object.keys(marks).every(
+          triStateMarks.every(
             (k) => !filter[k] || !!r[k] === (filter[k] === "yes"),
           ) &&
           ["urgent", "close", "joint", "by", "comment"].every(
@@ -1084,10 +1167,7 @@
               '<span data-viewer="' +
               i +
               '"></span>' +
-              (r.urgent ? priorityIcon : "") +
-              (r.close ? " 🔒" : "") +
-              (r.scan ? " " + marks.scan : "") +
-              (r.eisDraft ? " " + marks.eisDraft : "") +
+              markKeys.map((k) => (r[k] ? marks[k] : "")).join("") +
               (r.comment ? " 💬" : "") +
               (r.notes[uid] ? " 📝" : "");
           const rowClass = r.by
@@ -1564,14 +1644,8 @@
           "<div class=line>" +
           box("joint", labels.joint, r.joint) +
           "</div></div><div class=line>" +
-          box(
-            "urgent",
-            priorityIcon + " Высокий приоритет",
-            !fresh && r.urgent,
-          ) +
-          box("close", "🔒 Закрытие контракта", !fresh && r.close) +
-          Object.keys(marks)
-            .map((k) => box(k, marks[k] + " " + labels[k], !fresh && r[k]))
+          markKeys
+            .map((k) => box(k, marks[k] + " " + markNames[k], !fresh && r[k]))
             .join("") +
           '</div><button id=commonTab class=on onclick="tab(false)">Общий</button> <button id=personalTab onclick="tab(true)">Личный</button><div id=shared><textarea id=comment placeholder="Комментарий для коллег">' +
           esc(fresh ? "" : r.comment) +
@@ -1599,8 +1673,7 @@
             "contract",
           ])
             v[k] = val("e" + k);
-          for (let k of ["joint", "urgent", "close", ...Object.keys(marks)])
-            v[k] = flag(k);
+          for (let k of ["joint", ...markKeys]) v[k] = flag(k);
           let note = val("note");
           if (!fresh) {
             const latest = row(i);
@@ -2174,9 +2247,7 @@
       let r = row(i);
       modal(
         "УПД " + r.num + " · " + r.firm,
-        `<div class=line><button onclick="edit(${i})">Изменить</button><button onclick="edit(${i},true)">На основании</button><button onclick="change(${i},'urgent')">${priorityIcon} Приоритет ±</button><button onclick="change(${i},'close')">🔒 Закрытие ±</button>${Object.keys(
-          marks,
-        )
+        `<div class=line><button onclick="edit(${i})">Изменить</button><button onclick="edit(${i},true)">На основании</button><button onclick="change(${i},'urgent')">${marks.urgent} Приоритет ±</button><button onclick="change(${i},'close')">${marks.close} Закрытие ±</button>${triStateMarks
           .map(
             (k) =>
               `<button onclick="change(${i},'${k}')">${marks[k]} ${labels[k]} · ${r[k] ? "снять" : "поставить"}</button>`,
@@ -2195,10 +2266,10 @@
           ["author", "manager", "lpu"]
             .map((k) => field("f" + k, labels[k], filter[k]))
             .join("") +
-          Object.keys(marks)
+          triStateMarks
             .map(
               (k) =>
-                `<label>${labels[k]} <select id="f${k}"><option value="">Все</option><option value="yes" ${filter[k] === "yes" ? "selected" : ""}>Да</option><option value="no" ${filter[k] === "no" ? "selected" : ""}>Нет</option></select></label>`,
+                `<label>${marks[k]} ${labels[k]} <select id="f${k}"><option value="">Все</option><option value="yes" ${filter[k] === "yes" ? "selected" : ""}>Да</option><option value="no" ${filter[k] === "no" ? "selected" : ""}>Нет</option></select></label>`,
             )
             .join("") +
           ["urgent", "close", "joint", "comment", "by", "mine"]
@@ -2209,7 +2280,7 @@
                   ? "Выгруженные мной"
                   : k === "by"
                     ? "Выгруженные"
-                    : labels[k],
+                    : (marks[k] || "") + " " + labels[k],
                 filter[k],
               ),
             )
