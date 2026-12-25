@@ -1338,7 +1338,6 @@
 
       comment: "Комментарий",
     };
-    let draft = null;
     let db,
       rev = -1,
       uid = 0,
@@ -1442,10 +1441,6 @@
       try {
         let r = await request();
         if (r.error) throw r.error;
-        if (r.draft)
-          try {
-            draft = JSON.parse(r.draft);
-          } catch {}
         meta = r;
         presence();
         connectionState(
@@ -2574,26 +2569,6 @@
           );
         }
     }
-    function saveDraft() {
-      if (!$("enum")) return;
-      let fields = {};
-      for (let el of $("panel").querySelectorAll("input,textarea"))
-        fields[el.id] = el.type === "checkbox" ? el.checked : el.value;
-      draft = { uid, fields };
-      native("draft", JSON.stringify(draft));
-    }
-    function restoreDraft() {
-      edit(0);
-      $("joint").checked = !!(draft.fields.central || draft.fields.joint);
-      for (let [k, v] of Object.entries(draft.fields)) {
-        if (k === "joint" || k === "central") continue;
-        let el = $(k);
-        if (el && $("panel").contains(el)) {
-          if (el.type === "checkbox") el.checked = v;
-          else el.value = v;
-        }
-      }
-    }
     function openNew() {
       if (uid && !$("panel").open) edit(0);
     }
@@ -2608,7 +2583,8 @@
         "<div>" +
         field(
           "e" + k,
-          labels[k] + (k === "firm" || k === "num" ? " *" : ""),
+          (k === "contract" ? "Номер контракта" : labels[k]) +
+            (k === "firm" || k === "num" ? " *" : ""),
           k === "num" && fresh
             ? ""
             : (r[k] ?? (k === "firm" ? me().firm || "" : "")),
@@ -2754,10 +2730,6 @@
               d.users[uid - 1].firm = v.firm;
             },
             () => {
-              if (fresh) {
-                draft = null;
-                native("draft", "");
-              }
               if (again) {
                 edit(0);
                 return;
@@ -2807,7 +2779,6 @@
           shorten.onclick = () => {
             $("econtract").value = m[1];
             shorten.hidden = true;
-            if (fresh) saveDraft();
           };
         }
       };
@@ -2828,12 +2799,6 @@
           again = true;
           saveForm();
         };
-        $("panel").oninput = saveDraft;
-        if (draft?.uid === uid)
-          $("panel").insertAdjacentHTML(
-            "beforeend",
-            '<button onclick="restoreDraft()">Восстановить черновик с этого ПК</button>',
-          );
       }
     }
     function tab(p) {

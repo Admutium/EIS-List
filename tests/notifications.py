@@ -12,7 +12,7 @@ def test_notifications():
         p.set_default_timeout(3000)
         js = p.evaluate
         js("""() => {
-          window.native=()=>{}
+          window.nativeCalls=[];window.native=(action)=>nativeCalls.push(action)
           window.notices=[]
           window.showNotice=n=>notices.push(n)
           window.loginSettings=()=>({Enabled:false,Tray:true,Delay:30})
@@ -29,12 +29,23 @@ def test_notifications():
           appendRow()
           window.syncDB=(id,r,change)=>{
             if(change){store=JSON.parse(change);revision++}
-            setTimeout(()=>receive(id,{remember:1,db:{Rev:revision,
+            setTimeout(()=>receive(id,{remember:1,draft:JSON.stringify({uid:1,fields:{enum:"999"}}),db:{Rev:revision,
               Data:!change&&revision!==r?structuredClone(store):null}}),1)
           }
         }""")
         p.set_content(Path("index.html").read_text())
         p.wait_for_selector("tbody tr")
+        assert "Контракт" in p.inner_text('th[data-col="contract"]')
+        js("openNew()")
+        assert p.get_by_label("Номер контракта", exact=True).count()==1
+        assert "Восстановить черновик" not in p.inner_text("#panel")
+        p.fill("#enum","1234")
+        p.fill("#econtract","00123")
+        p.keyboard.press("Escape")
+        js("openNew()")
+        assert not p.input_value("#enum") and not p.input_value("#econtract")
+        assert js("!nativeCalls.includes('draft')")
+        js("dismiss()")
         js("appendRow();poll()")
         assert js("notices.length===0 && row(1).scan===false")
         js("settings()")

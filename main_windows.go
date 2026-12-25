@@ -210,8 +210,6 @@ func main() {
 		case "profile":
 			n, _ := strconv.ParseInt(value, 10, 64)
 			profileID.Store(n)
-		case "draft":
-			replace(filepath.Join(cache, "draft.json"), []byte(value))
 		case "remember":
 			replace(filepath.Join(cache, "profile"), []byte(value))
 		case "copy":
@@ -251,10 +249,6 @@ func main() {
 			result := map[string]any{"cleanupFailed": cleanupFailed.Load(), "windows": systemInfo(), "db": d, "version": version, "update": status.Load().(UpdateInfo).Status, "host": host, "folder": folder}
 			saved, _ := os.ReadFile(filepath.Join(cache, "profile"))
 			result["remember"], _ = strconv.Atoi(string(saved))
-			if rev < 0 {
-				draft, _ := os.ReadFile(filepath.Join(cache, "draft.json"))
-				result["draft"] = string(draft)
-			}
 			if e != nil {
 				result["error"] = e.Error()
 			} else {
