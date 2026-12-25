@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -110,8 +111,27 @@ func transact(rev int, change string) (Database, error) {
 	if rev != d.Rev {
 		return d, errors.New("База изменилась. Повторите после обновления")
 	}
+	purge := strings.HasPrefix(change, "purge:")
+	withCopy := strings.HasPrefix(change, "purge:backup:")
+	if purge {
+		if withCopy {
+			change = strings.TrimPrefix(change, "purge:backup:")
+		} else {
+			change = strings.TrimPrefix(change, "purge:skip:")
+		}
+	}
 	if !json.Valid([]byte(change)) {
 		return d, errors.New("Ошибка данных")
+	}
+	if purge || bytes.Contains(d.Data, []byte(`"purged":`)) || strings.Contains(change, `"purged":`) {
+		if err := validatePurge(d.Data, []byte(change), purge); err != nil {
+			return d, err
+		}
+	}
+	if withCopy {
+		if err := beforePurge(rev, b); err != nil {
+			return d, err
+		}
 	}
 	d.Data = []byte(change)
 	d.Rev++

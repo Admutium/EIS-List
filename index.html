@@ -413,6 +413,19 @@
     #presence {
       color: var(--accent);
     }
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    #state {
+      color: var(--accent);
+    }
+    #state.offline {
+      color: #ff997f;
+    }
+    #panel[inert] {
+      cursor: progress;
+    }
   </style>
   <header>
     <button
@@ -583,11 +596,28 @@
       else login();
     }
     $("panel").oncancel = (e) => {
-      if (!uid) e.preventDefault();
+      if (!uid || $("panel").inert) e.preventDefault();
     };
-    async function poll() {
-      if (busy || workingFiles) return;
+    // One writer per window. Capture the user's intent before waiting for a poll.
+    let pending = Promise.resolve(),
+      queued = 0,
+      sessionClosed = false;
+    const savingRows = new Set();
+    function serial(work) {
+      queued++;
       busy = true;
+      const result = pending.then(work).finally(() => {
+        queued--;
+        busy = queued > 0;
+      });
+      pending = result.catch(() => {});
+      return result;
+    }
+    function poll() {
+      if (busy || workingFiles) return;
+      return serial(refreshDatabase);
+    }
+    async function refreshDatabase() {
       try {
         let r = await request();
         if (r.error) throw r.error;
@@ -596,6 +626,7 @@
             draft = JSON.parse(r.draft);
           } catch {}
         meta = r;
+        $("state").classList.remove("offline");
         presence();
         $("state").textContent =
           "● Синхронизировано · В сети " + (r.online || []).length;
@@ -603,11 +634,13 @@
           db = r.db.Data;
           // Normalize both flags from v0.1.0, including deleted rows.
           for (const record of db.rows) {
+            if (record.purged) continue;
             record.joint = !!(record.joint || record.central);
             delete record.central;
           }
           rev = r.db.Rev;
           if (uid && (epoch !== db.epoch || personal !== me()?.epoch)) {
+            sessionClosed = true;
             native("quit", "");
             return;
           }
@@ -628,45 +661,66 @@
         }
       } catch (e) {
         lastProblem = "чтение базы или связь";
+        $("state").classList.add("offline");
         $("state").textContent = "⚠ Нет связи · " + e;
-      } finally {
-        busy = false;
+        return false;
       }
+      return true;
     }
-    async function commit(fn, after, keep = false, retry = null) {
-      if (busy) {
-        error("Идёт синхронизация. Повторите через секунду");
-        return;
+    function commit(fn, after, keep = false, retry = null, mode = "") {
+      const panel = $("panel"),
+        form = panel.open ? $("err") : null;
+      const actor = uid,
+        startRev = rev;
+      if (form && panel.inert) return;
+      if (form) {
+        panel.inert = true;
+        form.textContent = "Сохранение…";
       }
-      busy = true;
-      try {
-        let next = structuredClone(db);
-        fn(next);
-        let r = await request(JSON.stringify(next));
-        if (r.error) throw r.error;
-        db = next;
-        rev = r.db.Rev;
-        last = db.rows.length;
-        if (!keep) $("panel").close();
-        if (uid) draw();
-        after?.();
-      } catch (e) {
-        lastProblem = String(e).startsWith("База изменилась")
-          ? "конкурирующая запись"
-          : "сохранение";
-        if (retry && lastProblem === "конкурирующая запись") {
-          busy = false;
-          const old = rev;
-          await poll();
-          if (rev !== old && $("panel").open) {
-            setTimeout(retry, 0);
+      return serial(async () => {
+        let rerun = false;
+        try {
+          for (let attempt = 0; attempt < 4; attempt++) {
+            if (sessionClosed || actor !== uid)
+              throw "Сеанс изменился. Действие отменено.";
+            if (form && (!form.isConnected || !panel.open))
+              throw "Форма закрыта. Действие отменено.";
+            if (retry && rev !== startRev) {
+              rerun = true;
+              return;
+            }
+            const next = structuredClone(db);
+            if (fn(next) === false) return;
+            const result = await request(mode + JSON.stringify(next));
+            if (result.error?.startsWith("База изменилась") && attempt < 3) {
+              if (!(await refreshDatabase()))
+                throw "Не удалось обновить данные. Сохранение отменено.";
+              continue;
+            }
+            if (result.error) throw result.error;
+            db = next;
+            rev = result.db.Rev;
+            last = db.rows.length;
+            if (form && !keep) panel.close();
+            if (uid) draw();
+            after?.();
             return;
           }
+        } catch (e) {
+          lastProblem = "сохранение";
+          if (String(e).match(/недоступна|сети|open |rename |write /i)) {
+            $("state").classList.add("offline");
+            $("state").textContent = "⚠ Ошибка сохранения";
+          }
+          error(e);
+        } finally {
+          if (form) {
+            panel.inert = false;
+            if (form.textContent === "Сохранение…") form.textContent = "";
+          }
+          if (rerun) retry();
         }
-        error(e);
-      } finally {
-        busy = false;
-      }
+      });
     }
     function login() {
       modal(
@@ -693,7 +747,10 @@
         return error("Введите новое имя");
       let remember = flag("remember");
       commit(
-        (d) =>
+        (d) => {
+          if (d.users.some((x) => x.name === name))
+            throw "Имя уже используется";
+          id = d.users.length + 1;
           d.users.push({
             id,
             name,
@@ -702,7 +759,8 @@
             notify: id === 1,
             scale: 100,
             tray: true,
-          }),
+          });
+        },
         () => enter(id, remember),
       );
     }
@@ -1032,10 +1090,18 @@
           let actions =
             folderButton(r) +
             (r.by ? '<span class="status">✓ Выгружено</span>' : "") +
-            '<button class=done onclick="event.stopPropagation();toggle(' +
+            '<button data-save="' +
+            i +
+            '" ' +
+            (savingRows.has(i) ? "disabled" : "") +
+            ' class=done onclick="event.stopPropagation();toggle(' +
             i +
             ')">' +
-            (r.by ? "↶ В очередь" : "Отметить выгрузку") +
+            (savingRows.has(i)
+              ? "Сохранение…"
+              : r.by
+                ? "↶ В очередь"
+                : "Отметить выгрузку") +
             '</button> <button class=flat onclick="event.stopPropagation();more(' +
             i +
             ')">•••</button>';
@@ -1189,7 +1255,7 @@
       );
     }
     function saveForm() {
-      $("panel").onsave?.();
+      if (!$("panel").inert) $("panel").onsave?.();
     }
     function activeEdit() {
       return $("panel").open ? Number($("presence")?.dataset.id || 0) : 0;
@@ -1624,11 +1690,15 @@
               );
             },
             false,
-            !fresh && retries++ < 2
-              ? () => {
-                  if (activeEdit() === i) saveForm();
-                }
-              : null,
+            () => {
+              if (++retries > 3) {
+                retries = 0;
+                return error(
+                  "Карточка меняется одновременно на нескольких ПК. Проверьте данные перед сохранением.",
+                );
+              }
+              if (fresh || activeEdit() === i) saveForm();
+            },
           );
         },
       );
@@ -1700,6 +1770,7 @@
       if (!t.people.includes(uid)) t.people.push(uid);
     }
     function deletionEvents(t) {
+      if (t.purged) return [...t.purged.events];
       const events = [];
       t.history.forEach((line, index) => {
         const saved = t.deletionLog?.[index];
@@ -1727,26 +1798,72 @@
       });
       return events;
     }
-    function deletionHistory(query = "", onlyTrash = false) {
+    function deletionHistory(query = "", onlyTrash = false, employee = "") {
       if (uid !== 1) return;
+      const names = new Set();
+      for (const t of db.rows)
+        for (const e of deletionEvents(t)) if (e.deleted) names.add(e.name);
       modal(
-        "История удалений · все сотрудники",
-        '<div class=line><button onclick="settings()">← Настройки</button><input id="auditSearch" class=grow type=search placeholder="УПД, фирма, ЛПУ или сотрудник">' +
-          box("onlyTrash", "Только в корзине", onlyTrash) +
-          '</div><div class=directory id="audit"></div>',
+        "Корзина и история удалений",
+        '<div class=line><button onclick="settings()">← Настройки</button><label>' +
+          "<input type=radio name=tab id=onlyTrash" +
+          check(onlyTrash) +
+          "> Корзина</label><label><input type=radio name=tab id=auditTab" +
+          check(!onlyTrash) +
+          "> История удалений</label></div>" +
+          '<div class=line><input id=auditSearch class=grow type=search placeholder="УПД, фирма, ЛПУ или сотрудник"><select id=employee><option value="">Все сотрудники</option>' +
+          options([...names].sort(), employee) +
+          "</select></div>" +
+          "<div id=bulk><div class=line>" +
+          box("selectVisible", "Выделить все по фильтру", false) +
+          "<b id=totalSelected></b></div></div>" +
+          '<div class=directory id=audit></div><div id=bulkActions><div class=line><button id=restoreBatch onclick="batch(false)">Восстановить выбранные</button><button class=error id=purgeBatch onclick="batch(true)">Удалить окончательно</button></div></div>',
       );
       $("auditSearch").value = query;
-      $("auditSearch").oninput = $("onlyTrash").onchange = renderDeletions;
-      renderDeletions();
+      for (const id of ["auditSearch", "onlyTrash", "auditTab", "employee"])
+        $(id).oninput = () => renderDeletions(true);
+      $("selectVisible").onchange = () => {
+        for (const el of trashItems()) el.checked = flag("selectVisible");
+        selectionCount();
+      };
+      renderDeletions(true);
     }
-    function renderDeletions() {
-      if (uid !== 1 || !$("audit")) return;
-      const query = val("auditSearch");
+    function trashItems() {
+      return [...$("audit").querySelectorAll(".trashItem")];
+    }
+    function selectionCount() {
+      const items = trashItems(),
+        n = items.filter((x) => x.checked).length;
+      $("totalSelected").textContent = "Выбрано: " + n;
+      $("selectVisible").checked = n > 0 && n === items.length;
+      $("selectVisible").indeterminate = n > 0 && n < items.length;
+      $("restoreBatch").disabled = $("purgeBatch").disabled = !n;
+    }
+    function renderDeletions(reset = false) {
+      if (uid !== 1 || !$("audit") || !$("panel").open) return;
+      const trash = flag("onlyTrash"),
+        query = val("auditSearch"),
+        employee = val("employee");
+      const checked = new Set(
+        reset
+          ? []
+          : trashItems()
+              .filter((x) => x.checked)
+              .map((x) => x.value),
+      );
+      $("bulk").hidden = $("bulkActions").hidden = !trash;
       const records = [];
       for (const t of db.rows) {
-        if (flag("onlyTrash") && !t.deleted) continue;
+        if (trash && (!t.deleted || t.purged)) continue;
         const events = deletionEvents(t).reverse();
         if (!events.length && !t.deleted) continue;
+        if (
+          employee &&
+          !(trash ? events.slice(0, 1) : events).some(
+            (e) => e.deleted && e.name === employee,
+          )
+        )
+          continue;
         if (
           query &&
           ![
@@ -1757,7 +1874,10 @@
           ].some((x) => matches(x || "", query))
         )
           continue;
-        records.push({ t, events });
+        records.push({
+          t: t.purged ? { ...t, num: t.purged.num, firm: t.purged.firm } : t,
+          events,
+        });
       }
       records.sort(
         (a, b) => (b.events[0]?.time || 0) - (a.events[0]?.time || 0),
@@ -1777,38 +1897,163 @@
                   date(e.time) +
                   " · " +
                   actor +
-                  (e.deleted ? " · Удаление" : " · Восстановление") +
+                  (e.final
+                    ? " · Окончательное удаление"
+                    : e.deleted
+                      ? " · Удаление"
+                      : " · Восстановление") +
                   original +
                   "</div>"
                 );
               })
               .join("");
-            return (
-              "<article><div class=line><b class=grow>УПД " +
-              esc(t.num) +
-              " · " +
-              esc(t.firm) +
-              " · " +
-              esc(t.lpu || "Без ЛПУ") +
-              "</b>" +
-              (t.deleted
+            const key = t.id + ":" + t.history.length;
+            const checkbox = trash
+              ? '<input class=trashItem type=checkbox aria-label="Выбрать УПД ' +
+                esc(t.num) +
+                '" value="' +
+                key +
+                '" onchange="selectionCount()"' +
+                check(checked.has(key)) +
+                ">"
+              : "";
+            const status = t.purged
+              ? "<b class=error>Удалено окончательно</b>"
+              : t.deleted
                 ? '<button onclick="restoreRecord(' +
                   t.id +
                   "," +
                   t.history.length +
                   ')">Восстановить</button>'
-                : "<b class=status>Восстановлено</b>") +
+                : "<b class=status>Восстановлено</b>";
+            return (
+              "<article><div class=line>" +
+              checkbox +
+              "<b class=grow>УПД " +
+              esc(t.num) +
+              " · " +
+              esc(t.firm) +
+              (t.purged ? "" : " · " + esc(t.lpu || "Без ЛПУ")) +
+              "</b>" +
+              status +
               "</div>" +
               (lines || "Сведения об удалении отсутствуют") +
-              "<details><summary>Полная история</summary><pre>" +
-              esc([...t.history].reverse().join("\n\n")) +
-              "</pre></details></article>"
+              (t.purged
+                ? ""
+                : "<details><summary>Полная история</summary><pre>" +
+                  esc([...t.history].reverse().join("\n\n")) +
+                  "</pre></details>") +
+              "</article>"
             );
           })
           .join("") || "<p>Нет записей</p>";
+      selectionCount();
+    }
+    function batch(purge) {
+      if (uid !== 1 || !flag("onlyTrash")) return;
+      const selected = trashItems()
+        .filter((x) => x.checked)
+        .map((x) => row(Number(x.value.split(":")[0])));
+      if (!selected.length) return;
+      const query = val("auditSearch"),
+        employee = val("employee");
+      const back = () => deletionHistory(query, true, employee);
+      modal(
+        purge ? "Окончательное удаление" : "Восстановить выбранные УПД?",
+        "<b>Выбрано: " +
+          selected.length +
+          "</b><div class=directory>" +
+          selected
+            .map(
+              (t) =>
+                "<p>" +
+                esc(t.firm) +
+                " · УПД " +
+                esc(t.num) +
+                " · " +
+                esc(t.lpu) +
+                "</p>",
+            )
+            .join("") +
+          "</div>" +
+          (purge
+            ? "<p>Вернуть карточки из корзины будет невозможно. Останутся номер, фирма и краткая история удаления. Папки и файлы на диске сохранятся.</p>" +
+              box("safetyCopy", "Создать резервную копию перед удалением", true)
+            : "") +
+          '<div class=line><button id=cancelBatch>Отмена</button><button id=confirmBatch class="' +
+          (purge ? "error" : "primary") +
+          '">' +
+          (purge ? "Удалить окончательно" : "Восстановить") +
+          "</button></div>",
+      );
+      $("cancelBatch").onclick = back;
+      $("confirmBatch").onclick = () => {
+        const mode = purge
+          ? flag("safetyCopy")
+            ? "purge:backup:"
+            : "purge:skip:"
+          : "";
+        commit(
+          (d) => {
+            if (uid !== 1) throw "Доступно только администратору";
+            for (const snapshot of selected) {
+              const t = d.rows[snapshot.id - 1];
+              if (
+                !t?.deleted ||
+                t.purged ||
+                JSON.stringify(t) !== JSON.stringify(snapshot)
+              )
+                throw "Состав корзины изменился. Операция отменена. Проверьте выбор.";
+              if (!purge) {
+                recordDeletion(t, false);
+                continue;
+              }
+              // Keep lists independent of a card that introduced a new suggestion.
+              d.extra ??= {};
+              for (const k of ["firm", "lpu", "manager"]) {
+                const list = (d.extra[k] ??= []);
+                if (t[k] && !list.includes(t[k])) list.push(t[k]);
+              }
+              const last = deletionEvents(t)
+                .filter((e) => e.deleted)
+                .pop();
+              const events = [];
+              if (last)
+                events.push({
+                  time: last.time,
+                  user: last.user,
+                  name: last.name,
+                  deleted: true,
+                });
+              events.push({
+                time: Date.now(),
+                user: uid,
+                name: nameOf(uid),
+                final: true,
+              });
+              d.rows[t.id - 1] = {
+                id: t.id,
+                deleted: true,
+                history: [],
+                purged: { num: t.num, firm: t.firm, events },
+              };
+            }
+          },
+          () => {
+            back();
+            error(
+              (purge ? "Удалено окончательно: " : "Восстановлено: ") +
+                selected.length,
+            );
+          },
+          false,
+          null,
+          mode,
+        );
+      };
     }
     function restoreRecord(id, length) {
-      if (uid !== 1 || !row(id)?.deleted) return;
+      if (uid !== 1 || !row(id)?.deleted || row(id).purged) return;
       const query = val("auditSearch"),
         onlyTrash = flag("onlyTrash");
       if (
@@ -1818,7 +2063,12 @@
       commit(
         (d) => {
           const t = d.rows[id - 1];
-          if (!t.deleted || t.history.length !== length)
+          if (
+            uid !== 1 ||
+            t.purged ||
+            !t.deleted ||
+            t.history.length !== length
+          )
             throw "Запись изменилась. Откройте историю повторно.";
           recordDeletion(t, false);
         },
@@ -1839,31 +2089,60 @@
       log(t, deleted ? "Удаление ✓" : "Удаление —");
     }
     function change(i, k) {
+      const desired = !row(i)[k];
+      const snapshot = row(i);
       commit((d) => {
         let t = d.rows[i - 1];
         if (t.deleted) throw "УПД уже в корзине";
-        if (k === "deleted") return recordDeletion(t, true);
-        t[k] = !t[k];
+        if (k === "deleted") {
+          if (t.history.length !== snapshot.history.length)
+            throw "Коллега изменил УПД. Проверьте карточку перед удалением.";
+          return recordDeletion(t, true);
+        }
+        t[k] = desired;
         log(t, (labels[k] || "Удаление") + " " + (t[k] ? "✓" : "—"));
       });
     }
     function toggle(i) {
-      let done = !!row(i).by;
-      commit(
+      if (savingRows.has(i) || row(i)?.deleted) return;
+      const original = row(i);
+      const done = !!original.by;
+      savingRows.add(i);
+      for (const button of document.querySelectorAll(
+        '[data-save="' + i + '"]',
+      )) {
+        button.disabled = true;
+        button.textContent = "Сохранение…";
+      }
+      return commit(
         (d) => {
-          let t = d.rows[i - 1];
+          const t = d.rows[i - 1];
+          if (t.deleted) throw "УПД уже удалён";
+          if (!!t.by !== done) {
+            toast(
+              done ? "УПД уже в очереди" : "Выгрузка уже отмечена коллегой",
+            );
+            return false;
+          }
+          if (
+            t.when !== original.when ||
+            t.by !== original.by ||
+            t.num !== original.num ||
+            t.firm !== original.firm
+          )
+            throw "УПД изменён коллегой. Проверьте номер и статус.";
           t.by = done ? 0 : uid;
           t.when = done ? 0 : Date.now();
           t.changed = false;
           log(t, done ? "Отмена выгрузки" : "Выгружено");
         },
         () => {
-          let n = row(i).history.length;
+          const n = row(i).history.length;
           toast(
             (done ? "Возвращено" : "Выгружено") +
               " · " +
               esc(row(i).num) +
-              ' <button onclick="if(row(' +
+              '<button onclick="if(row(' +
               i +
               ").history.length===" +
               n +
@@ -1872,7 +2151,11 @@
               ')">Отменить</button>',
           );
         },
-      );
+        true,
+      ).finally(() => {
+        savingRows.delete(i);
+        if (uid) draw();
+      });
     }
     function more(i) {
       if (row(i)?.deleted) return;
@@ -2034,7 +2317,11 @@
     const folderWarnings = new Map();
     let workingFiles = false;
     async function documentAction(id, mode = "auto") {
-      if (uid !== 1 || workingFiles || busy) return;
+      if (uid !== 1 || workingFiles) return;
+      if (busy) {
+        await pending;
+        if (uid !== 1 || workingFiles || row(id)?.deleted) return;
+      }
       const r = row(id),
         s = docSettings();
       if (!r.bundle && !s.Root) return folderSettings();
@@ -2104,6 +2391,7 @@
         await commit(
           (d) => {
             const t = d.rows[id - 1];
+            if (t.deleted) throw "Документ удалён";
             folderWarnings.delete(id);
             t.bundle = b;
             log(t, message + " · " + b.Path);
@@ -2202,7 +2490,7 @@
         "Настройки · #" + uid + (uid === 1 ? " · Администратор" : ""),
         (uid === 1
           ? '<button onclick="stats()">Статистика</button> <button id="docSettings" onclick="folderSettings()">Папки и документы</button> <button id="deletions" onclick="deletionHistory()">История удалений · в корзине ' +
-            db.rows.filter((t) => t.deleted).length +
+            db.rows.filter((t) => t.deleted && !t.purged).length +
             "</button>"
           : "") +
           '<div class="line sections">' +
@@ -2256,7 +2544,7 @@
           " · " +
           ((meta.size || 0) / 1024).toFixed(1) +
           " КБ · " +
-          db.rows.length +
+          db.rows.filter((t) => !t.purged).length +
           ' УПД</p><p id="updateStatus">' +
           esc(releaseInfo.Status || meta.update) +
           '</p><pre id="updateNotes">' +
@@ -2303,6 +2591,10 @@
       );
     }
     function switchUser() {
+      if (queued && savingRows.size) {
+        pending.then(switchUser);
+        return;
+      }
       native("profile", "0");
       native("remember", "0");
       native("hide", "false");
@@ -2312,7 +2604,7 @@
       login();
     }
     async function backup() {
-      let r = await request("backup");
+      let r = await serial(() => request("backup"));
       error(r.error || "Копия создана");
     }
     function sessions() {

@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	tray "github.com/energye/systray"
 	wv "github.com/jchv/go-webview2"
 	"golang.org/x/sys/windows"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -214,7 +216,13 @@ func main() {
 	})
 	w.Bind("syncDB", func(id, rev int, change, profile string, editing int) {
 		go func() {
-			d, e := transact(rev, change)
+			var d Database
+			var e error
+			if strings.HasPrefix(change, "purge:") && profileID.Load() != 1 {
+				e = errors.New("Только для администратора")
+			} else {
+				d, e = transact(rev, change)
+			}
 			result := map[string]any{"cleanupFailed": cleanupFailed.Load(), "windows": systemInfo(), "db": d, "version": version, "update": status.Load().(UpdateInfo).Status, "host": host, "folder": folder}
 			saved, _ := os.ReadFile(filepath.Join(cache, "profile"))
 			result["remember"], _ = strconv.Atoi(string(saved))
