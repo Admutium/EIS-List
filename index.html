@@ -524,6 +524,8 @@
       day: "Дата",
       urgent: "Приоритет",
       close: "Закрытие",
+      scan: "Есть скан",
+      eisDraft: "Создан черновик",
       joint: "Совместная закупка (Ц)",
 
       comment: "Комментарий",
@@ -637,6 +639,8 @@
             if (record.purged) continue;
             record.joint = !!(record.joint || record.central);
             delete record.central;
+            record.scan = !!record.scan;
+            record.eisDraft = !!record.eisDraft;
           }
           rev = r.db.Rev;
           if (uid && (epoch !== db.epoch || personal !== me()?.epoch)) {
@@ -645,12 +649,7 @@
             return;
           }
           if (uid) {
-            let n = db.rows.length - last;
-            if (n > 0 && me().notify) {
-              native("notify", "");
-              toast("Новых УПД: " + n);
-            }
-            last = db.rows.length;
+            syncAlerts();
             draw();
             presence();
             if ($("panel").open) renderDeletions();
@@ -700,7 +699,7 @@
             if (result.error) throw result.error;
             db = next;
             rev = result.db.Rev;
-            last = db.rows.length;
+            if (uid) syncAlerts();
             if (form && !keep) panel.close();
             if (uid) draw();
             after?.();
@@ -756,7 +755,7 @@
             name,
             epoch: 0,
             mine: id !== 1,
-            notify: id === 1,
+            alerts: false,
             scale: 100,
             tray: true,
           });
@@ -815,6 +814,10 @@
     }
     const contract = (r) =>
       [r.contract, r.joint ? "Ц" : ""].filter(Boolean).join(" ");
+    const marks = {
+      scan: '<span title="Есть скан" style="color:#569dee">▤</span>',
+      eisDraft: '<span title="Создан черновик" style="color:#df9e24">✎</span>',
+    };
     const priorityIcon =
       '<svg class="priority" role="img" aria-label="Высокий приоритет" viewBox="0 0 20 20"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 3v15"/><path fill="currentColor" d="M4 3Q8 1 11 3T18 3V12Q14 14 11 12T4 12Z"/></svg>';
     function switchTheme() {
@@ -999,6 +1002,9 @@
           (!filter.mine || r.by === uid) &&
           (!filter.from || r.day >= filter.from) &&
           (!filter.to || r.day <= filter.to) &&
+          Object.keys(marks).every(
+            (k) => !filter[k] || !!r[k] === (filter[k] === "yes"),
+          ) &&
           ["urgent", "close", "joint", "by", "comment"].every(
             (k) => !filter[k] || r[k],
           ) &&
@@ -1080,6 +1086,8 @@
               '"></span>' +
               (r.urgent ? priorityIcon : "") +
               (r.close ? " 🔒" : "") +
+              (r.scan ? " " + marks.scan : "") +
+              (r.eisDraft ? " " + marks.eisDraft : "") +
               (r.comment ? " 💬" : "") +
               (r.notes[uid] ? " 📝" : "");
           const rowClass = r.by
@@ -1562,6 +1570,9 @@
             !fresh && r.urgent,
           ) +
           box("close", "🔒 Закрытие контракта", !fresh && r.close) +
+          Object.keys(marks)
+            .map((k) => box(k, marks[k] + " " + labels[k], !fresh && r[k]))
+            .join("") +
           '</div><button id=commonTab class=on onclick="tab(false)">Общий</button> <button id=personalTab onclick="tab(true)">Личный</button><div id=shared><textarea id=comment placeholder="Комментарий для коллег">' +
           esc(fresh ? "" : r.comment) +
           '</textarea></div><div hidden id=privateNote><textarea id=note placeholder="Заметка профиля">' +
@@ -1588,7 +1599,8 @@
             "contract",
           ])
             v[k] = val("e" + k);
-          for (let k of ["joint", "urgent", "close"]) v[k] = flag(k);
+          for (let k of ["joint", "urgent", "close", ...Object.keys(marks)])
+            v[k] = flag(k);
           let note = val("note");
           if (!fresh) {
             const latest = row(i);
@@ -2162,7 +2174,16 @@
       let r = row(i);
       modal(
         "УПД " + r.num + " · " + r.firm,
-        `<div class=line><button onclick="edit(${i})">Изменить</button><button onclick="edit(${i},true)">На основании</button><button onclick="change(${i},'urgent')">${priorityIcon} Приоритет ±</button><button onclick="change(${i},'close')">🔒 Закрытие ±</button><button onclick="if(confirm('В корзину?'))change(${i},'deleted')">В корзину</button></div><h3>История</h3><pre>${esc([...r.history].reverse().join("\n\n"))}</pre>`,
+        `<div class=line><button onclick="edit(${i})">Изменить</button><button onclick="edit(${i},true)">На основании</button><button onclick="change(${i},'urgent')">${priorityIcon} Приоритет ±</button><button onclick="change(${i},'close')">🔒 Закрытие ±</button>${Object.keys(
+          marks,
+        )
+          .map(
+            (k) =>
+              `<button onclick="change(${i},'${k}')">${marks[k]} ${labels[k]} · ${r[k] ? "снять" : "поставить"}</button>`,
+          )
+          .join(
+            "",
+          )}<button onclick="if(confirm('В корзину?'))change(${i},'deleted')">В корзину</button></div><h3>История</h3><pre>${esc([...r.history].reverse().join("\n\n"))}</pre>`,
       );
     }
     function filters() {
@@ -2173,6 +2194,12 @@
           field("to", "По", filter.to, "date") +
           ["author", "manager", "lpu"]
             .map((k) => field("f" + k, labels[k], filter[k]))
+            .join("") +
+          Object.keys(marks)
+            .map(
+              (k) =>
+                `<label>${labels[k]} <select id="f${k}"><option value="">Все</option><option value="yes" ${filter[k] === "yes" ? "selected" : ""}>Да</option><option value="no" ${filter[k] === "no" ? "selected" : ""}>Нет</option></select></label>`,
+            )
             .join("") +
           ["urgent", "close", "joint", "comment", "by", "mine"]
             .map((k) =>
@@ -2190,7 +2217,12 @@
           "</div>" +
           buttons("saveForm", "Применить"),
         () => {
-          filter = { from: val("from"), to: val("to") };
+          filter = {
+            scan: val("fscan"),
+            eisDraft: val("feisDraft"),
+            from: val("from"),
+            to: val("to"),
+          };
           for (let k of ["author", "manager", "lpu"]) filter[k] = val("f" + k);
           for (let k of ["urgent", "close", "joint", "comment", "by", "mine"])
             filter[k] = flag("f" + k);
@@ -2483,6 +2515,175 @@
       pollRelease();
       setInterval(pollRelease, 3500);
     }
+    async function loadLogin() {
+      const el = $("loginOptions");
+      if (el.querySelector("input")) return;
+      const s = await loginSettings();
+      el.innerHTML =
+        '<div class="grid">' +
+        box("loginStart", "Запускать с Windows", s.Enabled) +
+        box("loginTray", "Сразу сворачивать в трей", s.Tray) +
+        field("loginDelay", "Задержка, сек · 0–300", s.Delay, "number") +
+        '</div><p>Пониженный приоритет. Для работы в трее запомните профиль при входе.</p><button onclick="saveLogin(this)">Применить автозапуск</button> <small id="loginResult"></small>';
+    }
+    async function saveLogin(button) {
+      const result = $("loginResult");
+      button.disabled = true;
+      try {
+        result.textContent =
+          (await setLogin({
+            Enabled: flag("loginStart"),
+            Tray: flag("loginTray"),
+            Delay: Math.round(+val("loginDelay")),
+          })) || "Сохранено на этом ПК";
+      } finally {
+        button.disabled = false;
+      }
+    }
+    const alertOptions = {
+      alerts: "Уведомлять о новых УПД",
+      popup: "Окно справа внизу",
+      blink: "Мерцание значка в трее",
+      sound: "Звук",
+      own: "Включая мои УПД",
+      urgentOnly: "Только высокий приоритет",
+    };
+    const alertSeconds = () =>
+      Math.min(60, Math.max(3, Math.round(+val("seconds")) || 10));
+    let alertIDs = [],
+      alertState = "",
+      ticket = 0;
+    function clearAlerts() {
+      alertIDs = [];
+      ticket++;
+      if (typeof showNotice === "function") showNotice({});
+    }
+    function syncAlerts() {
+      const u = me(),
+        fresh = db.rows.slice(last);
+      last = db.rows.length;
+      if (!u.alerts) {
+        if (alertIDs.length) clearAlerts();
+        return;
+      }
+      const eligible = (r) =>
+        r &&
+        !r.deleted &&
+        !r.purged &&
+        !r.by &&
+        (!u.urgentOnly || r.urgent) &&
+        (u.own || r.author !== uid);
+      const batch = [...alertIDs.map(row), ...fresh].filter(eligible);
+      if (!batch.length) {
+        if (alertIDs.length) clearAlerts();
+        return;
+      }
+      const state = JSON.stringify([
+        u.popup,
+        u.blink,
+        u.light,
+        u.seconds,
+        batch.map((r) => [
+          r.id,
+          r.urgent,
+          r.scan,
+          r.eisDraft,
+          r.close,
+          r.num,
+          r.firm,
+          r.lpu,
+          r.contract,
+          r.joint,
+          r.subject,
+        ]),
+      ]);
+      if (alertIDs.length && state === alertState) return;
+      alertState = state;
+      alertIDs = batch.map((r) => r.id);
+      sendNotice(batch, u, fresh.some(eligible));
+    }
+    function sendNotice(batch, u, sound, test = false) {
+      const r = batch.find((t) => t.urgent) || batch[batch.length - 1];
+      const flags = [
+        r.close && "Закрытие",
+        r.scan && "Есть скан",
+        r.eisDraft && "Черновик",
+      ].filter(Boolean);
+      const lines = [
+        (test ? "Проверка" : r.urgent ? "Высокий приоритет" : "Новый УПД") +
+          (batch.length > 1 ? " · всего " + batch.length : ""),
+        r.firm + "  ·  УПД № " + r.num,
+        r.lpu || "ЛПУ не указано",
+        [contract(r), r.subject].filter(Boolean).join(" · "),
+        flags.join(" · "),
+        get(r, "author") +
+          "  ·  " +
+          new Date(r.created).toLocaleTimeString("ru-RU"),
+        test
+          ? "Закрыть проверку  ×"
+          : batch.length > 1
+            ? "Открыть очередь  →"
+            : "Открыть карточку  →",
+      ].filter(Boolean);
+      showNotice({
+        Ticket: ++ticket,
+        Lines: lines,
+        Urgent: !!r.urgent,
+        Light: !!u.light,
+        Popup: u.popup !== false,
+        Blink: u.blink !== false,
+        Sound: !!(sound && u.sound),
+        Seconds: u.seconds || 10,
+      });
+    }
+    function testNotice() {
+      if (alertIDs.length) return error("Сначала закройте текущее уведомление");
+      sendNotice(
+        [
+          {
+            firm: "Пример",
+            num: "123",
+            lpu: "ГКБ № 7",
+            contract: "00123",
+            subject: "Поставка",
+            author: uid,
+            created: Date.now(),
+            scan: true,
+            eisDraft: true,
+          },
+        ],
+        {
+          light: flag("light"),
+          popup: true,
+          blink: flag("blink"),
+          sound: flag("sound"),
+          seconds: alertSeconds(),
+        },
+        true,
+        true,
+      );
+    }
+    function acknowledge(id, open) {
+      if (id !== ticket) return;
+      const ids = alertIDs;
+      alertIDs = [];
+      if (!open || !uid || !ids.length) return;
+      if ($("panel").open) {
+        toast(
+          "Новых УПД: " + ids.length + " · открытая форма сохранена на экране",
+        );
+        return;
+      }
+      if (ids.length === 1) {
+        const r = row(ids[0]);
+        if (r && !r.deleted && !r.by) edit(r.id);
+        return;
+      }
+      showAll = false;
+      $("mine").checked = false;
+      resetFilters();
+    }
+
     function settings() {
       let u = me();
       native("hide", String(u.tray));
@@ -2514,7 +2715,7 @@
             tight: "Компактные строки",
             animations: "Анимации интерфейса",
             tray: "Крестик сворачивает в трей",
-            notify: "Уведомления о новых УПД",
+
             startMine: "Только мои при запуске",
           })
             .map(([k, t]) =>
@@ -2529,7 +2730,12 @@
               ),
             )
             .join("") +
-          '</div></details><details><summary>Столбцы таблицы</summary><small>Порядок меняется перетаскиванием заголовков. Кто и когда выгрузил УПД, видно во всех записях.</small><div class="grid">' +
+          '</div></details><details><summary>Уведомления о новых УПД</summary><div class="grid">' +
+          Object.entries(alertOptions)
+            .map(([k, t]) => box(k, t, u[k] ?? ["popup", "blink"].includes(k)))
+            .join("") +
+          field("seconds", "Показ, сек · 3–60", u.seconds || 10, "number") +
+          '</div><small>Проверяется вся очередь. Наведение приостанавливает отсчёт. Срочные остаются до закрытия, выгрузки или удаления.</small><p><button onclick="testNotice()">Проверить уведомление</button></p></details><details ontoggle="if(this.open)loadLogin()"><summary>Запуск с Windows · этот ПК</summary><div id="loginOptions">Загрузка…</div></details><details><summary>Столбцы таблицы</summary><small>Порядок меняется перетаскиванием заголовков. Кто и когда выгрузил УПД, видно во всех записях.</small><div class="grid">' +
           [...new Set([...visible(u), ...columnKeys])]
             .map((k) => box("col-" + k, labels[k], visible(u).includes(k)))
             .join("") +
@@ -2557,6 +2763,13 @@
             : "") +
           "</details>",
         () => {
+          if (
+            flag("alerts") &&
+            !flag("popup") &&
+            !flag("blink") &&
+            !flag("sound")
+          )
+            return error("Выберите способ уведомления");
           let columns = [
             ...$("panel").querySelectorAll('input[id^="col-"]:checked'),
           ].map((e) => e.id.slice(4));
@@ -2570,6 +2783,7 @@
               name: val("uname"),
               scale: Math.min(175, Math.max(75, +val("scale"))),
               mine: flag("startMine"),
+              seconds: alertSeconds(),
               group: val("group"),
               sort,
               dir,
@@ -2583,7 +2797,7 @@
               "tight",
               "animations",
               "tray",
-              "notify",
+              ...Object.keys(alertOptions),
             ])
               t[k] = flag(k);
           });
@@ -2595,6 +2809,7 @@
         pending.then(switchUser);
         return;
       }
+      clearAlerts();
       native("profile", "0");
       native("remember", "0");
       native("hide", "false");

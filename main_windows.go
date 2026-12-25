@@ -40,6 +40,11 @@ func main() {
 	if e := os.MkdirAll(cache, 0700); e != nil {
 		fatal(e.Error())
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--login" {
+		startAtLogin()
+		return
+	}
+	login := os.Getenv("EIS_LIST_LOGIN")
 	launcher := exe
 	restarting := len(os.Args) == 5 && os.Args[4] == "--restart"
 	if len(os.Args) >= 3 && os.Args[1] == "--base" {
@@ -53,7 +58,11 @@ func main() {
 			return
 		}
 	}
-	event := claimWindow(restarting)
+	os.Unsetenv("EIS_LIST_LOGIN")
+	if login != "" {
+		windows.SetPriorityClass(windows.CurrentProcess(), windows.BELOW_NORMAL_PRIORITY_CLASS)
+	}
+	event := claimWindow(restarting, login != "")
 	folder = filepath.Join(base, "Data")
 	if e := os.MkdirAll(file("Backups"), 0755); e != nil {
 		fatal(e.Error())
@@ -67,6 +76,16 @@ func main() {
 	}
 	h := uintptr(w.Window())
 	restoreWindow(h)
+	if login == "tray" {
+		call("ShowWindow", h, 0)
+	}
+	w.Bind("loginSettings", loginSettings)
+	w.Bind("setLogin", func(s loginConfig) string {
+		if e := setLogin(s, launcher); e != nil {
+			return e.Error()
+		}
+		return ""
+	})
 	mini := false
 	saveWindow := func() {
 		if !mini {
@@ -104,6 +123,13 @@ func main() {
 			show()
 		}
 	}()
+	popup := newPopup(func(ticket int, open bool) {
+		if open {
+			show()
+		}
+		w.Dispatch(func() { w.Eval("acknowledge(" + strconv.Itoa(ticket) + "," + strconv.FormatBool(open) + ")") })
+	})
+	w.Bind("showNotice", func(n notice) { w.Dispatch(func() { popup.update(n) }) })
 	host, _ := os.Hostname()
 	session := file("Sessions/" + host + "-" + strconv.Itoa(os.Getpid()) + ".json")
 	defer os.Remove(session)
@@ -210,8 +236,7 @@ func main() {
 			}
 		case "tip":
 			tray.SetTooltip(value)
-		case "notify":
-			call("FlashWindow", h, 1)
+
 		}
 	})
 	w.Bind("syncDB", func(id, rev int, change, profile string, editing int) {
@@ -270,9 +295,17 @@ func main() {
 		tray.Run(func() {
 			tray.SetIcon(icon)
 			tray.SetTooltip("ЕИС-Лист")
-			tray.SetOnDClick(func(tray.IMenu) { show() })
+			openFromTray := func() {
+				show()
+				w.Dispatch(func() {
+					if popup.Ticket != 0 && !popup.Popup {
+						popup.finish(true)
+					}
+				})
+			}
+			tray.SetOnDClick(func(tray.IMenu) { openFromTray() })
 			tray.SetOnRClick(func(m tray.IMenu) { m.ShowMenu() })
-			tray.AddMenuItem("Открыть", "").Click(show)
+			tray.AddMenuItem("Открыть", "").Click(openFromTray)
 			tray.AddMenuItem("Добавить УПД", "").Click(func() { show(); w.Dispatch(func() { w.Eval("openNew()") }) })
 			tray.AddMenuItem("Завершить программу", "").Click(func() { w.Dispatch(w.Terminate) })
 		}, nil)

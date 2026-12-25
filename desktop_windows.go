@@ -12,7 +12,7 @@ import (
 )
 
 // One owner per interactive Windows session. A second launch signals the owner.
-func claimWindow(restarting bool) windows.Handle {
+func claimWindow(restarting, login bool) windows.Handle {
 	event, e := windows.CreateEvent(nil, 0, 0, windows.StringToUTF16Ptr(`Local\EIS-List-show`))
 	if e != nil && e != windows.ERROR_ALREADY_EXISTS {
 		fatal(e.Error())
@@ -30,6 +30,9 @@ func claimWindow(restarting bool) windows.Handle {
 		fatal(e.Error())
 	}
 	if status == uint32(windows.WAIT_TIMEOUT) {
+		if login {
+			os.Exit(0)
+		}
 		call("AllowSetForegroundWindow", 0xffffffff)
 		windows.SetEvent(event)
 		os.Exit(0)
