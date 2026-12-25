@@ -111,6 +111,12 @@ func transact(rev int, change string) (Database, error) {
 	if rev != d.Rev {
 		return d, errors.New("База изменилась. Повторите после обновления")
 	}
+	merge := strings.HasPrefix(change, "merge:")
+	if merge {
+		change = strings.TrimPrefix(change, "merge:")
+	} else {
+		change = strings.TrimPrefix(change, "users:")
+	}
 	purge := strings.HasPrefix(change, "purge:")
 	withCopy := strings.HasPrefix(change, "purge:backup:")
 	if purge {
@@ -126,6 +132,11 @@ func transact(rev int, change string) (Database, error) {
 	if purge || bytes.Contains(d.Data, []byte(`"purged":`)) || strings.Contains(change, `"purged":`) {
 		if err := validatePurge(d.Data, []byte(change), purge); err != nil {
 			return d, err
+		}
+	}
+	if merge {
+		if err := backup(fmt.Sprintf("before-merge-%d-%d", rev, time.Now().UnixNano()), b); err != nil {
+			return d, fmt.Errorf("Объединение отменено. Ошибка резервного копирования: %w", err)
 		}
 	}
 	if withCopy {

@@ -37,6 +37,7 @@ def test_history():
         page.evaluate("enter(1)")
         page.check("#mine")
         page.click("#who")
+        page.click("button[data-tab=admin]")
         page.click("#deletions")
         assert page.locator("#audit article").count() == 2
         assert "Елена Волкова #2" in page.inner_text("#audit")

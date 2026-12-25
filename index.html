@@ -198,8 +198,8 @@
       }
     }
     .record-mark {
-      width: 20px;
-      height: 20px;
+      width: var(--markSize, 20px);
+      height: var(--markSize, 20px);
       vertical-align: middle;
       flex-shrink: 0;
     }
@@ -450,6 +450,385 @@
     #panel[inert] {
       cursor: progress;
     }
+    .uiIcon {
+      width: 20px;
+      height: 20px;
+      vertical-align: middle;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+    .iconWrap {
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .recordMarks {
+      display: inline-flex;
+      vertical-align: middle;
+      align-items: center;
+      gap: 4px;
+      margin-left: 5px;
+    }
+    .recordMarks:empty {
+      display: none;
+    }
+    .recordMarks .uiIcon {
+      width: var(--markSize);
+      height: var(--markSize);
+    }
+    td .recordMarks .record-mark,
+    article .recordMarks .record-mark {
+      margin: 0;
+    }
+    .folderButton.error .uiIcon {
+      color: #f65f55;
+    }
+    .folderButton.status .uiIcon {
+      color: var(--accent);
+    }
+    .danger {
+      color: #ffacaa;
+    }
+    .light .danger,
+    .light #err {
+      color: #af3029;
+    }
+    #panel.prefs[open] {
+      width: min(1080px, 96vw);
+      height: min(735px, 94vh);
+      padding: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      container-type: inline-size;
+    }
+    .prefs .prefHead,
+    .prefs .prefFoot {
+      background: var(--bar);
+      padding: 15px 25px;
+      border-bottom: 1px solid var(--line);
+      margin: 0;
+    }
+    .prefs .prefFoot {
+      border: 0;
+      border-top: 1px solid var(--line);
+    }
+    #prefBody {
+      display: grid;
+      grid-template-columns: 30% minmax(0, 1fr);
+      min-height: 0;
+    }
+    #prefNav {
+      padding: 18px 14px;
+      overflow: auto;
+      background: var(--bar);
+      border-right: 1px solid var(--line);
+    }
+    #prefNav button {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      width: 100%;
+      text-align: left;
+      border: 0;
+      padding: 15px 10px;
+      margin-bottom: 4px;
+    }
+    #prefNav button.active {
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    #prefNav button.active svg {
+      color: inherit;
+    }
+    #prefNav button.dirty:after {
+      content: "●";
+      color: var(--accent);
+      margin-left: auto;
+      font-size: 12px;
+    }
+    #prefNav button[data-tab="admin"] {
+      margin-top: 20px;
+    }
+    #prefPages {
+      padding: 28px 32px;
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    #prefPages h2 {
+      margin-bottom: 6px;
+    }
+    .prefCard {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      padding: 8px 20px;
+      margin-top: 20px;
+    }
+    .prefRow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 65px;
+      flex-wrap: wrap;
+    }
+    .prefRow + .prefRow,
+    #prefCols .line + .line {
+      border-top: 1px solid var(--line);
+    }
+    .prefRow input[type="checkbox"] {
+      appearance: none;
+      flex: none;
+      width: 43px;
+      height: 24px;
+      padding: 4px;
+      border: none;
+      border-radius: 20px;
+      background: var(--line);
+      display: flex;
+    }
+    .prefRow input:checked {
+      background: var(--accent);
+      justify-content: flex-end;
+    }
+    .prefRow input[type="checkbox"]:before {
+      content: "";
+      width: 16px;
+      height: 16px;
+      background: white;
+      border-radius: 100%;
+    }
+    .prefRow input:checked:before {
+      background: var(--bar);
+    }
+    .prefs input[type="number"] {
+      width: 90px;
+    }
+    #sampleRow {
+      border-radius: 9px;
+      margin: 12px 0;
+    }
+    #sampleRow b {
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    #sampleRow b.colored {
+      background: #ffbc9b;
+      color: #21344d;
+    }
+    .prefs #err {
+      max-height: 70px;
+      overflow: auto;
+      min-width: 0;
+    }
+    @container (max-width:850px) {
+      #prefBody {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+      #prefPages,
+      .prefs .prefHead,
+      .prefs .prefFoot,
+      .prefCard {
+        padding: 10px;
+      }
+      #prefPages .grid {
+        grid-template-columns: 1fr;
+      }
+      .prefs .prefFoot #err:not(:empty) {
+        flex-basis: 100%;
+      }
+    }
+    .ico-admin {
+      color: #d7e5f8;
+    }
+    .light .ico-admin {
+      color: #405575;
+    }
+    .ico-appearance {
+      color: #d7e5f8;
+    }
+    .light .ico-appearance {
+      color: #405575;
+    }
+    .ico-bell {
+      color: #d7e5f8;
+    }
+    .light .ico-bell {
+      color: #405575;
+    }
+    .ico-books {
+      color: #d7e5f8;
+    }
+    .light .ico-books {
+      color: #405575;
+    }
+    .ico-chat {
+      color: #8ad6ff;
+    }
+    .light .ico-chat {
+      color: #126db0;
+    }
+    .ico-folder {
+      color: #ffd06a;
+    }
+    .light .ico-folder {
+      color: #ab6302;
+    }
+    .ico-mini {
+      color: #8ad6ff;
+    }
+    .light .ico-mini {
+      color: #126db0;
+    }
+    .ico-moon {
+      color: #c6abff;
+    }
+    .light .ico-moon {
+      color: #7541bd;
+    }
+    .ico-note {
+      color: #c6abff;
+    }
+    .light .ico-note {
+      color: #7541bd;
+    }
+    .ico-offline {
+      color: #ff938e;
+    }
+    .light .ico-offline {
+      color: #c23c49;
+    }
+    .ico-online {
+      color: #79ebca;
+    }
+    .light .ico-online {
+      color: #007558;
+    }
+    .ico-profile {
+      color: #d7e5f8;
+    }
+    .light .ico-profile {
+      color: #405575;
+    }
+    .ico-settings {
+      color: #d7e5f8;
+    }
+    .light .ico-settings {
+      color: #405575;
+    }
+    .ico-star {
+      color: #ffd06a;
+    }
+    .light .ico-star {
+      color: #ab6302;
+    }
+    .ico-star-empty {
+      color: #ffd06a;
+    }
+    .light .ico-star-empty {
+      color: #ab6302;
+    }
+    .ico-startup {
+      color: #d7e5f8;
+    }
+    .light .ico-startup {
+      color: #405575;
+    }
+    .ico-sun {
+      color: #ffd06a;
+    }
+    .light .ico-sun {
+      color: #ab6302;
+    }
+    .ico-sync {
+      color: #ffd06a;
+    }
+    .light .ico-sync {
+      color: #ab6302;
+    }
+    .ico-table {
+      color: #d7e5f8;
+    }
+    .light .ico-table {
+      color: #405575;
+    }
+    .ico-update {
+      color: #d7e5f8;
+    }
+    .light .ico-update {
+      color: #405575;
+    }
+
+    #panel {
+      max-height: min(94vh, calc(94vh / var(--dialogScale, 1)));
+    }
+    #smallTab {
+      display: none;
+    }
+    @container (max-width:850px) {
+      #prefNav {
+        display: none;
+      }
+      #smallTab {
+        display: block;
+        width: calc(100% - 20px);
+        margin: 10px;
+        background: var(--card);
+      }
+    }
+    @container (max-width:520px) {
+      .prefs .prefHead small,
+      .prefs .prefFoot .flat {
+        display: none;
+      }
+      .prefs .prefFoot {
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .prefs .prefFoot button {
+        padding: 7px;
+      }
+      .prefs .prefFoot #err:empty {
+        display: none;
+      }
+      .prefs .prefRow {
+        gap: 4px;
+      }
+      #prefCols .line {
+        gap: 3px;
+      }
+      #prefCols .line input[type="number"] {
+        width: 65px;
+      }
+    }
+    @container (max-width:310px) {
+      .prefs .prefHead .uiIcon {
+        display: none;
+      }
+      .prefs .prefHead {
+        gap: 0;
+        font-size: 13px;
+      }
+      .prefs .prefFoot button {
+        font-size: 12px;
+        padding: 4px;
+      }
+      .prefs .prefFoot {
+        justify-content: space-between;
+      }
+    }
+    .prefs .prefCard input:not([type="checkbox"]),
+    .prefs .prefCard select {
+      max-width: 100%;
+    }
+    .prefs .prefCard button {
+      overflow-wrap: anywhere;
+    }
   </style>
   <svg width="0" height="0" style="position: absolute" aria-hidden="true">
     <defs>
@@ -500,6 +879,348 @@
           <path stroke="currentColor" stroke-width="2.5" d="M14 20.5h7" />
         </g>
       </symbol>
+      <symbol
+        id="ui-admin"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M12 1L22 5Q22 19 12 23Q2 19 2 5ZM6 12l5 5 7-8-2-1.7-5 5.7-3-3Z"
+        />
+      </symbol>
+      <symbol
+        id="ui-appearance"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M12 2C-2 2-1 22 11 22Q15 22 14 18Q13 15 18 15C26 15 23 2 12 2ZM6 10a1.7 1.7 0 1 0 .1 0M10 5.5a1.7 1.7 0 1 0 .1 0M16 6.5a1.7 1.7 0 1 0 .1 0"
+        />
+      </symbol>
+      <symbol
+        id="ui-bell"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M3 18Q2 17 4 15Q5 14 5 10Q5 3 12 3T19 10Q19 14 20 15Q22 17 21 18ZM9 20H15Q12 26 9 20Z"
+        />
+        <circle cx="12" cy="3" r="2" />
+      </symbol>
+      <symbol
+        id="ui-books"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="4"
+          d="M5 4v16M11 4v16M16 5l4 14"
+        />
+      </symbol>
+      <symbol
+        id="ui-chat"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M6 3H18Q23 3 23 8V13Q23 18 18 18H11L5 22V18Q1 17 1 13V8Q1 3 6 3ZM7 9a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3M12 9a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3M17 9a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3"
+        />
+      </symbol>
+      <symbol
+        id="ui-folder"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M1 7V5Q1 3 3 3H9L12 6H21Q23 6 23 8H1ZM1 10H23V18Q23 21 20 21H4Q1 21 1 18Z"
+        />
+      </symbol>
+      <symbol
+        id="ui-mini"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          d="M7 18H4Q2 18 2 16V6Q2 4 4 4H18Q20 4 20 6V7"
+        />
+        <path
+          fill-rule="evenodd"
+          d="M12 10H21Q23 10 23 12V19Q23 21 21 21H12Q10 21 10 19V12Q10 10 12 10ZM13 13H20V15H13Z"
+        />
+      </symbol>
+      <symbol
+        id="ui-moon"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M11 2A10 10 0 1 0 22 14Q10 17 11 2ZM18 1L19.3 5L23 6L19.3 7.3L18 11L16.7 7.3L13 6L16.7 5Z"
+        />
+      </symbol>
+      <symbol
+        id="ui-note"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M5 2H18Q21 2 21 5V19Q21 22 18 22H5ZM9 7H17V9H9ZM9 12H15V14H9Z"
+        />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.6"
+          d="M3 7h3M3 12h3M3 17h3"
+        />
+      </symbol>
+      <symbol
+        id="ui-offline"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          d="M3 3l18 18M6 9a5.2 5.2 0 0 0 0 10h9M9 5a7 7 0 0 1 10 4 5 5 0 0 1 2 8"
+        />
+      </symbol>
+      <symbol
+        id="ui-online"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M6 19a5.5 5.5 0 0 1-1-10.9A7.4 7.4 0 0 1 19 9a5 5 0 0 1-1 10ZM7 12l4 4 6-6-1.6-1.6-4.4 4.4-2.4-2.4Z"
+        />
+      </symbol>
+      <symbol
+        id="ui-profile"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <circle cx="12" cy="7" r="5" />
+        <path
+          fill-rule="evenodd"
+          d="M2 21Q2 14 12 14T22 21Q22 22 20 22H4Q2 22 2 21Z"
+        />
+      </symbol>
+      <symbol
+        id="ui-settings"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <rect
+          x="10"
+          y="1"
+          width="4"
+          height="5"
+          rx="1"
+          transform="rotate(0 12 12)"
+        />
+        <rect
+          x="10"
+          y="1"
+          width="4"
+          height="5"
+          rx="1"
+          transform="rotate(45 12 12)"
+        />
+        <rect
+          x="10"
+          y="1"
+          width="4"
+          height="5"
+          rx="1"
+          transform="rotate(90 12 12)"
+        />
+        <rect
+          x="10"
+          y="1"
+          width="4"
+          height="5"
+          rx="1"
+          transform="rotate(135 12 12)"
+        />
+        <rect
+          x="10"
+          y="1"
+          width="4"
+          height="5"
+          rx="1"
+          transform="rotate(180 12 12)"
+        />
+        <rect
+          x="10"
+          y="1"
+          width="4"
+          height="5"
+          rx="1"
+          transform="rotate(225 12 12)"
+        />
+        <rect
+          x="10"
+          y="1"
+          width="4"
+          height="5"
+          rx="1"
+          transform="rotate(270 12 12)"
+        />
+        <rect
+          x="10"
+          y="1"
+          width="4"
+          height="5"
+          rx="1"
+          transform="rotate(315 12 12)"
+        />
+        <path
+          fill-rule="evenodd"
+          d="M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7"
+        />
+      </symbol>
+      <symbol
+        id="ui-star"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M12 2 15.1 8.3 22 9.3 17 14.2 18.2 21 12 17.8 5.8 21 7 14.2 2 9.3 8.9 8.3Z"
+        />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.3"
+          d="M12 2 15.1 8.3 22 9.3 17 14.2 18.2 21 12 17.8 5.8 21 7 14.2 2 9.3 8.9 8.3Z"
+        />
+      </symbol>
+      <symbol
+        id="ui-star-empty"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          d="M12 2 15.1 8.3 22 9.3 17 14.2 18.2 21 12 17.8 5.8 21 7 14.2 2 9.3 8.9 8.3Z"
+        />
+      </symbol>
+      <symbol
+        id="ui-startup"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.8"
+          d="M6 5a9.5 9.5 0 1 0 12 0M12 2V12"
+        />
+      </symbol>
+      <symbol
+        id="ui-sun"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <circle cx="12" cy="12" r="5.6" />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          d="M12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.6 4.6l1.8 1.8m11.2 11.2 1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"
+        />
+      </symbol>
+      <symbol
+        id="ui-sync"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          d="M21 9a9.5 9.5 0 0 0-16-3L3 9m0-5v5h5m-5 6a9.5 9.5 0 0 0 16 3l2-3m0 5v-5h-5"
+        />
+      </symbol>
+      <symbol
+        id="ui-table"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          d="M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3ZM2 9H22M2 15H22M9 9V21"
+        />
+        <path fill-rule="evenodd" d="M3 3H21V9H3Z" />
+      </symbol>
+      <symbol
+        id="ui-update"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          d="M12 2V15M6 10l6 6 6-6M3 16v3q0 2 2 2h14q2 0 2-2v-3"
+        />
+      </symbol>
     </defs>
   </svg>
   <header>
@@ -526,9 +1247,13 @@
       ><input id="mine" type="checkbox" onchange="draw()" /> Только мои</label
     ><span class="grow"></span
     ><button class="flat wide" id="who" onclick="settings()"></button
-    ><button onclick="miniMode()" title="Мини-режим поверх окон">◩</button
+    ><button
+      id="miniToggle"
+      onclick="miniMode()"
+      title="Мини-режим поверх окон"
+    ></button
     ><button onclick="settings()" title="Настройки">
-      ⚙<span hidden id="updateDot">●</span></button
+      <span id="gear"></span><span hidden id="updateDot">●</span></button
     ><button id="theme" onclick="switchTheme()" title="Сменить тему">☀</button
     ><button class="primary" onclick="openNew()">＋ Новая запись</button>
   </header>
@@ -579,6 +1304,14 @@
       check = (v) => (v ? " checked" : ""),
       val = (id) => $(id).value.trim(),
       flag = (id) => $(id).checked;
+    function icon(k, title = "") {
+      const image = `<svg class="uiIcon ico-${k}" aria-hidden="true"><use href="#ui-${k}"/></svg>`;
+      return title
+        ? `<span class=iconWrap role=img aria-label="${esc(title)}" title="${esc(title)}">${image}</span>`
+        : image;
+    }
+    $("miniToggle").innerHTML = icon("mini");
+    $("gear").innerHTML = icon("settings");
     const date = (t) =>
         new Date(t).toLocaleString("ru-RU", {
           dateStyle: "short",
@@ -658,6 +1391,7 @@
       timer = setTimeout(() => ($("notice").textContent = ""), 7000);
     }
     function modal(title, html, save) {
+      $("panel").classList.remove("prefs");
       $("panel").oninput = null;
       $("panel").innerHTML =
         "<div class=line><h2 class=grow>" +
@@ -669,11 +1403,12 @@
       if (!$("panel").open) $("panel").showModal();
     }
     function dismiss() {
+      if (!leavePrefs()) return;
       if (uid) $("panel").close();
       else login();
     }
     $("panel").oncancel = (e) => {
-      if (!uid || $("panel").inert) e.preventDefault();
+      if (!uid || $("panel").inert || !leavePrefs()) e.preventDefault();
     };
     // One writer per window. Capture the user's intent before waiting for a poll.
     let pending = Promise.resolve(),
@@ -694,7 +1429,16 @@
       if (busy || workingFiles) return;
       return serial(refreshDatabase);
     }
+    function connectionState(k, text) {
+      $("state").classList.toggle("offline", k === "offline");
+      $("state").innerHTML = icon(k) + " " + esc(text);
+      if ($("connection")) $("connection").innerHTML = $("state").innerHTML;
+    }
     async function refreshDatabase() {
+      const slow = setTimeout(
+        () => connectionState("sync", "Обмен данными…"),
+        1000,
+      );
       try {
         let r = await request();
         if (r.error) throw r.error;
@@ -703,10 +1447,11 @@
             draft = JSON.parse(r.draft);
           } catch {}
         meta = r;
-        $("state").classList.remove("offline");
         presence();
-        $("state").textContent =
-          "● Синхронизировано · В сети " + (r.online || []).length;
+        connectionState(
+          "online",
+          "Синхронизировано · В сети " + (r.online || []).length,
+        );
         if (r.db.Data) {
           db = r.db.Data;
           // Normalize both flags from v0.1.0, including deleted rows.
@@ -718,6 +1463,10 @@
             record.eisDraft = !!record.eisDraft;
           }
           rev = r.db.Rev;
+          if (uid && !activeUser(me())) {
+            switchUser();
+            return true;
+          }
           if (uid && (epoch !== db.epoch || personal !== me()?.epoch)) {
             sessionClosed = true;
             native("quit", "");
@@ -729,15 +1478,16 @@
             presence();
             if ($("panel").open) renderDeletions();
           } else if (!$("panel").open) {
-            if (db.users[r.remember - 1]) enter(r.remember);
+            if (activeUser(db.users[r.remember - 1])) enter(r.remember);
             else login();
           }
         }
       } catch (e) {
         lastProblem = "чтение базы или связь";
-        $("state").classList.add("offline");
-        $("state").textContent = "⚠ Нет связи · " + e;
+        connectionState("offline", "Нет связи · " + e);
         return false;
+      } finally {
+        clearTimeout(slow);
       }
       return true;
     }
@@ -755,7 +1505,7 @@
         let rerun = false;
         try {
           for (let attempt = 0; attempt < 4; attempt++) {
-            if (sessionClosed || actor !== uid)
+            if (sessionClosed || actor !== uid || (uid && !activeUser(me())))
               throw "Сеанс изменился. Действие отменено.";
             if (form && (!form.isConnected || !panel.open))
               throw "Форма закрыта. Действие отменено.";
@@ -783,8 +1533,7 @@
         } catch (e) {
           lastProblem = "сохранение";
           if (String(e).match(/недоступна|сети|open |rename |write /i)) {
-            $("state").classList.add("offline");
-            $("state").textContent = "⚠ Ошибка сохранения";
+            connectionState("offline", "Ошибка сохранения");
           }
           error(e);
         } finally {
@@ -796,10 +1545,240 @@
         }
       });
     }
+    function activeUser(u) {
+      return !!u && !u.archived && !u.removed && !u.mergedInto;
+    }
+    const profileKey = (name) =>
+      String(name || "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase();
+    function checkName(d, id, name) {
+      if (
+        !profileKey(name) ||
+        d.users.some(
+          (u) =>
+            u.id !== id &&
+            !u.removed &&
+            profileKey(u.name) === profileKey(name),
+        )
+      )
+        throw "Укажите уникальное имя и фамилию";
+    }
+    function profileUsage(d, u) {
+      let added = 0,
+        uploaded = 0,
+        notes = 0,
+        linked = !!u.used;
+      const id = u.id;
+      for (const r of d.rows) {
+        if (r.author === id) added++;
+        if (r.by === id) uploaded++;
+        if (r.notes?.[id]) notes++;
+        if (
+          r.people?.includes(id) ||
+          r.history?.some((line) => line.includes(" · " + u.name + " · ")) ||
+          (r.purged?.events || Object.values(r.deletionLog || {})).some(
+            (e) => e && (e.user === id || (!e.user && e.name === u.name)),
+          )
+        )
+          linked = true;
+      }
+      return {
+        added,
+        uploaded,
+        notes,
+        linked: !!(
+          linked ||
+          added ||
+          uploaded ||
+          notes ||
+          d.users.some((v) => v.mergedInto === id)
+        ),
+      };
+    }
+    function manageUsers() {
+      if (uid !== 1) return;
+      const users = db.users.filter((u) => !u.removed);
+      modal(
+        "Пользователи",
+        '<div class=line><button onclick="settings()">← Настройки</button><small>Для всех · обновите все ПК перед изменением профилей</small></div><table><thead><tr><th>ID</th><th>Имя</th><th>Добавлено</th><th>Выгружено</th><th>Статус</th><th></th></tr></thead><tbody>' +
+          users
+            .map((u) => {
+              const counts = profileUsage(db, u);
+              const status =
+                u.id === 1
+                  ? "Администратор"
+                  : u.mergedInto
+                    ? "Объединён с № " + u.mergedInto
+                    : u.archived
+                      ? "В архиве"
+                      : "Активен";
+              return `<tr><td>${u.id}</td><td>${esc(u.name)}</td><td>${counts.added}</td><td>${counts.uploaded}</td><td>${status}</td><td>${u.mergedInto ? "" : `<button title="Управление профилем" onclick="userActions(${u.id})">•••</button>`}</td></tr>`;
+            })
+            .join("") +
+          "</tbody></table><small>Счётчики включают УПД в корзине.</small><h3>История управления профилями</h3><pre>" +
+          esc(
+            [...(db.userHistory || [])].reverse().join("\n") ||
+              "Пока нет изменений",
+          ) +
+          "</pre>",
+      );
+    }
+    function userActions(id) {
+      if (uid !== 1) return;
+      const u = db.users[id - 1];
+      if (!u || u.removed || u.mergedInto) return manageUsers();
+      const count = profileUsage(db, u),
+        revision = rev;
+      const targets = db.users.filter((t) => activeUser(t) && t.id !== id);
+      modal(
+        "Профиль № " + id + " · " + u.name,
+        '<button onclick="manageUsers()">← Пользователи</button><div class=line>' +
+          field("renameUser", "Имя и фамилия", u.name) +
+          '<button id="renameProfile">Переименовать</button></div>' +
+          (id === 1
+            ? "<p>Профиль администратора защищён.</p>"
+            : `
+          <hr><button id="archiveProfile">${u.archived ? "Восстановить" : "Архивировать"}</button>
+          <p>Профиль в архиве скрыт при входе. История и настройки сохраняются.</p>
+          <h3>Объединение профилей</h3>
+          <p>Перенос из «${esc(u.name)}» с учётом корзины. Добавлено — ${count.added}, выгружено — ${count.uploaded}, личных заметок — ${count.notes}.</p>
+          <label>Основной профиль <select id="targetUser"><option value="">Выберите сотрудника</option>${targets.map((t) => `<option value="${t.id}">${esc(t.name)} · № ${t.id}</option>`).join("")}</select></label>
+          <p><small>Перед объединением закройте сеансы исходного профиля. Сохранятся настройки основного профиля. Его владелец получит доступ к личным заметкам обоих профилей. Исходный профиль уйдёт в архив без возможности отдельного входа. Перед переносом создаётся копия базы.</small></p>
+          <button id="mergeProfile">Объединить</button><hr>
+          <button id="removeProfile" class="danger" ${count.linked ? "disabled" : ""}>Удалить навсегда</button> <small>${count.linked ? "Есть связанные записи или история. Доступен архив." : "ID останется зарезервированным."}</small>`),
+      );
+      function apply(action, target = 0) {
+        if (revision !== rev)
+          return error(
+            "Данные изменились. Откройте список пользователей заново.",
+          );
+        const dest = db.users[target - 1];
+        const name = val("renameUser");
+        if (action === "merge" && (!activeUser(dest) || target === id))
+          return error("Выберите основной профиль");
+        if (action === "rename" && name === u.name) return;
+        if (
+          ["archive", "merge", "remove"].includes(action) &&
+          (meta.online || []).some((a) => a[1] === u.name) &&
+          !confirm(
+            "Профиль сейчас в сети. Несохранённые данные могут быть потеряны. Продолжить?",
+          )
+        )
+          return;
+        const desc = {
+          rename: "Переименовать в «" + name + "»",
+          archive: "Архивировать",
+          restore: "Восстановить",
+          remove: "Удалить навсегда",
+          merge:
+            "Перенести УПД и личные заметки в «" +
+            dest?.name +
+            "» № " +
+            target +
+            " и архивировать исходный профиль",
+        }[action];
+        if (!confirm("Профиль «" + u.name + "» № " + id + ". " + desc + "?"))
+          return;
+        return commit(
+          (d) => {
+            if (
+              uid !== 1 ||
+              rev !== revision ||
+              (id === 1 && action !== "rename")
+            )
+              throw "Данные изменились или действие недоступно. Проверьте профиль.";
+            const src = d.users[id - 1];
+            if (action === "rename") {
+              checkName(d, id, name);
+              src.name = name;
+            } else {
+              src.epoch = (src.epoch || 0) + 1;
+              src.archived = action !== "restore";
+              if (action === "remove") {
+                if (profileUsage(d, src).linked) throw "Есть история работы";
+                d.users[id - 1] = {
+                  id,
+                  epoch: src.epoch,
+                  removed: true,
+                  archived: true,
+                  name: "",
+                };
+              }
+              if (action === "merge") {
+                src.mergedInto = target;
+                for (const r of d.rows) {
+                  if (r.purged) continue;
+                  if (
+                    r.author !== id &&
+                    r.by !== id &&
+                    !r.people.includes(id) &&
+                    !r.notes[id]
+                  )
+                    continue;
+                  if (r.author === id) r.author = target;
+                  if (r.by === id) r.by = target;
+                  r.people = [
+                    ...new Set([...r.people.filter((x) => x !== id), target]),
+                  ];
+                  if (r.notes[id])
+                    r.notes[target] = [r.notes[target], r.notes[id]]
+                      .filter(Boolean)
+                      .join("\n\n");
+                  delete r.notes[id];
+                  r.history.push(
+                    date(Date.now()) +
+                      " · " +
+                      nameOf(1) +
+                      " · Объединение профилей " +
+                      src.name +
+                      " № " +
+                      id +
+                      " → " +
+                      dest.name +
+                      " № " +
+                      target,
+                  );
+                }
+              }
+            }
+            auditUser(d, u, desc);
+          },
+          manageUsers,
+          false,
+          null,
+          action === "merge" ? "merge:" : "users:",
+        );
+      }
+      $("renameProfile").onclick = () => apply("rename");
+      if (id !== 1) {
+        $("archiveProfile").onclick = () =>
+          apply(u.archived ? "restore" : "archive");
+        $("mergeProfile").onclick = () => apply("merge", +val("targetUser"));
+        $("removeProfile").onclick = () => apply("remove");
+      }
+    }
+    function auditUser(d, u, desc) {
+      (d.userHistory ??= []).push(
+        date(Date.now()) +
+          " · " +
+          nameOf(uid) +
+          " № " +
+          uid +
+          " · " +
+          u.name +
+          " № " +
+          u.id +
+          " · " +
+          desc,
+      );
+    }
     function login() {
       modal(
         "Выберите профиль",
         db.users
+          .filter(activeUser)
           .map(
             (u) =>
               '<button class=line onclick="enter(' +
@@ -817,13 +1796,15 @@
     function createUser() {
       let name = val("newName"),
         id = db.users.length + 1;
-      if (!name || db.users.some((x) => x.name === name))
+      if (
+        !name ||
+        db.users.some((x) => profileKey(x.name) === profileKey(name))
+      )
         return error("Введите новое имя");
       let remember = flag("remember");
       commit(
         (d) => {
-          if (d.users.some((x) => x.name === name))
-            throw "Имя уже используется";
+          checkName(d, 0, name);
           id = d.users.length + 1;
           d.users.push({
             id,
@@ -838,12 +1819,15 @@
         () => enter(id, remember),
       );
     }
+    let rememberProfile = false;
     function enter(id, remember = $("remember")?.checked ?? true) {
+      if (!activeUser(db.users[id - 1])) return login();
       uid = id;
       native("profile", String(id));
       epoch = db.epoch;
       personal = me().epoch;
       last = db.rows.length;
+      rememberProfile = remember;
       native("remember", remember ? String(id) : "0");
       $("panel").close();
       showAll = false;
@@ -1032,14 +2016,16 @@
     function draw() {
       if (!uid) return;
       let u = me();
+      document.body.style.setProperty("--markSize", (u.markSize || 20) + "px");
       native("hide", String(u.tray));
       document.body.className =
         ["light", "tight"].filter((k) => u[k]).join(" ") +
         (u.animations ? " animated" : "") +
         (mini ? " mini" : "");
       document.body.style.zoom = u.scale + "%";
+      document.body.style.setProperty("--dialogScale", (u.scale || 100) / 100);
       document.body.style.height = 10000 / u.scale + "vh";
-      $("theme").textContent = u.light ? "☾" : "☀";
+      $("theme").innerHTML = icon(u.light ? "moon" : "sun");
       $("theme").title = u.light
         ? "Включить тёмную тему"
         : "Включить светлую тему";
@@ -1167,9 +2153,11 @@
               '<span data-viewer="' +
               i +
               '"></span>' +
+              "<span class=recordMarks>" +
               markKeys.map((k) => (r[k] ? marks[k] : "")).join("") +
-              (r.comment ? " 💬" : "") +
-              (r.notes[uid] ? " 📝" : "");
+              (r.comment ? icon("chat", "Общий комментарий") : "") +
+              (r.notes[uid] ? icon("note", "Личная заметка") : "") +
+              "</span>";
           const rowClass = r.by
             ? ' class="uploaded"'
             : r.urgent
@@ -1372,7 +2360,7 @@
       }
       for (const el of document.querySelectorAll("[data-viewer]")) {
         const names = editors(Number(el.dataset.viewer));
-        el.textContent = names ? " 👤" : "";
+        el.innerHTML = names ? icon("profile") : "";
         el.title = names ? "Открыли: " + names : "";
       }
     }
@@ -1401,7 +2389,7 @@
     function star(x, refresh) {
       const button = document.createElement("button");
       button.className = "star flat";
-      button.textContent = favorite(x) ? "★" : "☆";
+      button.innerHTML = icon(favorite(x) ? "star" : "star-empty");
       button.title = favorite(x)
         ? "Убрать из избранного"
         : "Добавить в избранное";
@@ -1420,9 +2408,7 @@
         );
       return button;
     }
-    function fitColumn(e) {
-      e.stopPropagation();
-      const th = e.target.closest("th");
+    function measuredWidth(th) {
       let width = 0;
       const probe = document.createElement("table");
       probe.style.cssText =
@@ -1436,6 +2422,12 @@
       }
       width = Math.min(600, probe.offsetWidth + 4);
       probe.remove();
+      return width;
+    }
+    function fitColumn(e) {
+      e.stopPropagation();
+      const th = e.target.closest("th"),
+        width = measuredWidth(th);
       commit((d) => {
         const u = d.users[uid - 1];
         u.widths ??= {};
@@ -1534,7 +2526,7 @@
         "Размер базы, байт: " + (meta.size || 0),
         "Сеансов: " + (meta.online || []).length,
         "Синхронизация: " +
-          ($("state").textContent.startsWith("⚠") ? "ошибка" : "ОК"),
+          ($("state").classList.contains("offline") ? "ошибка" : "ОК"),
         "Очистка копий: " + (meta.cleanupFailed ? "ошибка" : "ОК"),
         "Последняя ошибка: " + lastProblem,
       ].join("\n");
@@ -2116,6 +3108,8 @@
                 name: nameOf(uid),
                 final: true,
               });
+              for (const id of t.people || [])
+                if (d.users[id - 1]) d.users[id - 1].used = true;
               d.rows[t.id - 1] = {
                 id: t.id,
                 deleted: true,
@@ -2550,9 +3544,9 @@
         r.id +
         ')" oncontextmenu="event.preventDefault();event.stopPropagation();documentMenu(' +
         r.id +
-        ')"><svg width="20" height="17" viewBox="0 0 24 20" fill="' +
-        (r.bundle ? "currentColor" : "none") +
-        '" stroke="currentColor" stroke-width="1.7"><path d="M2 17V3Q2 2 3 2H10L13 5H21Q22 5 22 6V17Q22 18 21 18H3Q2 18 2 17Z"/></svg></button>'
+        ')">' +
+        icon("folder") +
+        " </button>"
       );
     }
     let releaseInfo = {},
@@ -2589,7 +3583,21 @@
     async function loadLogin() {
       const el = $("loginOptions");
       if (el.querySelector("input")) return;
-      const s = await loginSettings();
+      if (typeof loginSettings !== "function") {
+        el.textContent = "Доступно в приложении Windows";
+        return;
+      }
+      if (el.dataset.loading) return;
+      el.dataset.loading = "true";
+      let s;
+      try {
+        s = await loginSettings();
+      } catch {
+        el.textContent = "Не удалось прочитать параметры запуска";
+        return;
+      } finally {
+        delete el.dataset.loading;
+      }
       el.innerHTML =
         '<div class="grid">' +
         box("loginStart", "Запускать с Windows", s.Enabled) +
@@ -2607,6 +3615,10 @@
             Tray: flag("loginTray"),
             Delay: Math.round(+val("loginDelay")),
           })) || "Сохранено на этом ПК";
+        if (result.isConnected && result.textContent === "Сохранено на этом ПК")
+          $("prefNav")
+            ?.querySelector('[data-tab="startup"]')
+            .classList.remove("dirty");
       } finally {
         button.disabled = false;
       }
@@ -2755,128 +3767,305 @@
       resetFilters();
     }
 
+    const lastTab = new Map();
+    function leavePrefs() {
+      return (
+        !$("panel").open ||
+        !$("prefNav") ||
+        !$("prefNav").querySelector(".dirty") ||
+        confirm("Закрыть настройки без сохранения изменений?")
+      );
+    }
     function settings() {
-      let u = me();
-      native("hide", String(u.tray));
-      modal(
-        "Настройки · #" + uid + (uid === 1 ? " · Администратор" : ""),
-        (uid === 1
-          ? '<button onclick="stats()">Статистика</button> <button id="docSettings" onclick="folderSettings()">Папки и документы</button> <button id="deletions" onclick="deletionHistory()">История удалений · в корзине ' +
-            db.rows.filter((t) => t.deleted && !t.purged).length +
-            "</button>"
-          : "") +
-          '<div class="line sections">' +
+      const u = me(),
+        personal = "Мой профиль · на всех компьютерах",
+        pc = "Этот компьютер · текущая учётная запись Windows";
+      const choice = (k, text, items, v) =>
+        `<label>${text} <select id="${k}">${Object.entries(items)
+          .map(
+            ([id, t]) =>
+              `<option value="${id}" ${String(v) === id ? "selected" : ""}>${esc(t)}</option>`,
+          )
+          .join("")}</select></label>`;
+      const toggle = (k, t, v = u[k]) =>
+        `<label class="prefRow">${t}<input type=checkbox id="${k}" ${check(v)}></label>`;
+      const cols = visible(u);
+      function columnList(keys, widths = {}) {
+        return [...new Set([...keys, ...columnKeys])]
+          .map(
+            (k) =>
+              `<div class="line" data-column="${k}"><span class=grow>${box("col-" + k, labels[k], keys.includes(k))}</span><input aria-label="Ширина · ${labels[k]}" id="width-${k}" type=number min=50 max=600 placeholder="Авто" value="${esc(widths[k])}"><button data-move="-1" title="Выше">↑</button><button data-move="1" title="Ниже">↓</button></div>`,
+          )
+          .join("");
+      }
+      const tabs = {
+        profile: [
+          "Профиль",
+          personal,
+          `<div class=grid>${field("uname", "Имя и фамилия", u.name)}<p>ID ${uid} · ${uid === 1 ? "Администратор" : "Сотрудник"}</p></div>
+        ${toggle("tray", "Крестик сворачивает в трей")}
+        <p><small>${pc}</small></p>${toggle("rememberHere", "Запомнить профиль на этом ПК", rememberProfile)}
+        <p><button onclick="makeShortcut().then(error)">Создать ярлык на рабочем столе</button></p>
+        <div class=line><button data-leave onclick="switchUser()">Сменить профиль</button><button data-leave onclick="sessions()">Сеансы</button><button data-leave onclick="native('quit','')">Выход</button></div>`,
+        ],
+        appearance: [
+          "Внешний вид",
+          personal,
+          `<input hidden type=checkbox id=light ${check(u.light)}>
+        <div class="prefRow">Тема<div class=line><button data-theme="dark">${icon("moon")} Тёмная</button><button data-theme="light">${icon("sun")} Светлая</button></div></div>
+        <div class=prefRow>Масштаб интерфейса, %<div class=line><button data-step="-5">−</button><input id=scale type=number min=75 max=175 value="${Number(u.scale) || 100}"><button data-step="5">＋</button></div></div>
+        ${toggle("colors", "Цвета фирм", u.colors !== false)}${toggle("tight", "Компактные строки")}${toggle("animations", "Анимации интерфейса")}
+        <div id=sampleRow class=line><small>Пример</small><b>СМК</b> УПД № 1332 ${icon("chat")}${icon("note")}<span class=grow></span>ГКБ № 7</div>`,
+        ],
+        table: [
+          "Таблица",
+          personal,
+          `
+        ${toggle("startMine", "Только мои при запуске", u.mine)}${toggle("copyButtons", "Кнопки копирования номеров")}
+        <p>${choice("markSize", "Значки УПД", { 16: "16 px", 20: "20 px", 24: "24 px" }, u.markSize || 20)}</p>
+        <div class=line>${choice("prefSort", "Сортировка", Object.fromEntries(columnKeys.map((k) => [k, labels[k]])), sort)}
+        ${choice("prefDir", "Порядок", { 1: "По возрастанию", "-1": "По убыванию" }, dir)}
+        <label>Группа <select id=prefGroup>${$("group").innerHTML}</select></label></div>
+        <h3>Столбцы</h3><small>Ширина в пикселях. Автоподбор учитывает строки текущей выборки. Время и автор выгрузки доступны во всех записях.</small>
+        <div class=line><button id=fitAll>Подобрать ширину</button><button id=resetTable>Сбросить таблицу</button></div>
+        <div id=prefCols>${columnList(cols, u.widths)}</div>`,
+        ],
+        books: [
+          "Справочники",
+          "Для всех · избранные ЛПУ сохраняются в вашем профиле",
           Object.entries(sections)
             .map(
               ([k, t]) =>
-                '<button onclick="directory(this.dataset.key)" data-key="' +
-                k +
-                '">' +
-                t +
-                "</button>",
+                `<p><button data-leave onclick="directory('${k}')">${t}</button></p>`,
             )
-            .join("") +
-          "</div><details open><summary>Профиль и внешний вид</summary><div class=grid>" +
-          field("uname", "Имя и фамилия", u.name) +
-          field("scale", "Масштаб, % · 75–175", u.scale, "number") +
-          Object.entries({
-            light: "Светлая тема",
-            colors: "Цвета фирм",
-            copyButtons: "Кнопки копирования номеров",
-            tight: "Компактные строки",
-            animations: "Анимации интерфейса",
-            tray: "Крестик сворачивает в трей",
-
-            startMine: "Только мои при запуске",
-          })
+            .join(""),
+        ],
+        bell: [
+          "Уведомления",
+          personal,
+          `<h3>Уведомления о новых УПД</h3>${Object.entries(alertOptions)
             .map(([k, t]) =>
-              box(
-                k,
-                t,
-                k === "startMine"
-                  ? u.mine
-                  : k === "colors"
-                    ? u.colors !== false
-                    : u[k],
-              ),
+              toggle(k, t, u[k] ?? ["popup", "blink"].includes(k)),
             )
-            .join("") +
-          '</div></details><details><summary>Уведомления о новых УПД</summary><div class="grid">' +
-          Object.entries(alertOptions)
-            .map(([k, t]) => box(k, t, u[k] ?? ["popup", "blink"].includes(k)))
-            .join("") +
-          field("seconds", "Показ, сек · 3–60", u.seconds || 10, "number") +
-          '</div><small>Проверяется вся очередь. Наведение приостанавливает отсчёт. Срочные остаются до закрытия, выгрузки или удаления.</small><p><button onclick="testNotice()">Проверить уведомление</button></p></details><details ontoggle="if(this.open)loadLogin()"><summary>Запуск с Windows · этот ПК</summary><div id="loginOptions">Загрузка…</div></details><details><summary>Столбцы таблицы</summary><small>Порядок меняется перетаскиванием заголовков. Кто и когда выгрузил УПД, видно во всех записях.</small><div class="grid">' +
-          [...new Set([...visible(u), ...columnKeys])]
-            .map((k) => box("col-" + k, labels[k], visible(u).includes(k)))
-            .join("") +
-          "</div>" +
-          "</details><small>Сохранится также текущая сортировка и группировка</small>" +
-          buttons() +
-          '<div class=line><button onclick="makeShortcut().then(error)">Создать ярлык на рабочем столе</button><button onclick="diagnostic()">Скопировать диагностику</button><button onclick="switchUser()">Сменить профиль</button><button onclick="sessions()">Сеансы</button><button onclick="help()">F1 Справка</button><button onclick="native(\'quit\',\'\')">Выход</button></div>' +
-          "<details><summary>База и обновления · " +
-          meta.version +
-          "</summary><p>" +
-          esc(meta.folder) +
-          " · " +
-          ((meta.size || 0) / 1024).toFixed(1) +
-          " КБ · " +
-          db.rows.filter((t) => !t.purged).length +
-          ' УПД</p><p id="updateStatus">' +
-          esc(releaseInfo.Status || meta.update) +
-          '</p><pre id="updateNotes">' +
-          esc(releaseInfo.Notes) +
-          '</pre><button id="restart" ' +
-          (releaseInfo.Tag ? "" : "hidden") +
-          " onclick=\"restart()\">Обновить и перезапустить</button> <button onclick=\"native('update','');$('updateStatus').textContent='Проверка GitHub…'\">Проверить GitHub</button> " +
-          (uid === 1
-            ? '<button onclick="backup()">Создать копию</button>'
-            : "") +
-          "</details>",
-        () => {
-          if (
-            flag("alerts") &&
-            !flag("popup") &&
-            !flag("blink") &&
-            !flag("sound")
+            .join(
+              "",
+            )}<p>${field("seconds", "Показ, сек · 3–60 ", u.seconds || 10, "number")}</p><small>Проверяется вся очередь. Наведение приостанавливает отсчёт. Срочные остаются до закрытия, выгрузки или удаления.</small><p><button onclick="testNotice()">Проверить уведомление</button></p>`,
+        ],
+        startup: [
+          "Автозапуск",
+          pc,
+          "<h3>Запуск с Windows</h3><div id=loginOptions>Загрузка…</div>",
+        ],
+        ...(uid === 1
+          ? {
+              admin: [
+                "Администрирование",
+                "Для всех · доступно администратору",
+                `
+          <div class="grid"><button data-leave onclick="manageUsers()">Пользователи</button><button data-leave onclick="stats()">Статистика</button><button data-leave onclick="sessions()">Сеансы</button>
+          <button data-leave id=deletions onclick="deletionHistory()">История удалений · корзина (${db.rows.filter((t) => t.deleted && !t.purged).length})</button></div>
+          <h3>Общая база</h3><p>${esc(meta.folder)} · ${((meta.size || 0) / 1024).toFixed(1)} КБ</p><p>Автоочистка копий · ${meta.cleanupFailed ? "ошибка" : "включена"}</p><button onclick="backup()">Создать копию</button>
+          <p><small>Мой профиль · настройки администратора</small></p><button data-leave id=docSettings onclick="folderSettings()">Папки и документы</button>`,
+              ],
+            }
+          : {}),
+        update: [
+          "Обновления и диагностика",
+          pc,
+          `<h3>ЕИС-Лист ${esc(meta.version)}</h3><p id=updateStatus>${esc(releaseInfo.Status || meta.update)}</p><pre id=updateNotes>${esc(releaseInfo.Notes)}</pre>
+          <button id=restart ${releaseInfo.Tag ? "" : "hidden"} onclick="restart()">Обновить и перезапустить</button>
+          <button onclick="native('update','');$('updateStatus').textContent='Проверка GitHub…'">Проверить GitHub</button>
+          <h3>Общая база</h3><p>${esc(meta.folder)} · ${((meta.size || 0) / 1024).toFixed(1)} КБ · ${db.rows.filter((t) => !t.purged).length} УПД</p><p id=connection>${$("state").innerHTML}</p>
+          <button onclick="diagnostic()">Скопировать диагностику</button>`,
+        ],
+      };
+      let tab = lastTab.get(uid) || u.settingsTab || "profile";
+      if (!Object.prototype.hasOwnProperty.call(tabs, tab)) tab = "profile";
+      modal("Настройки", "", save);
+      const panel = $("panel");
+      panel.classList.add("prefs");
+      panel.innerHTML = `<div class="line prefHead">${icon("settings")}<h2 class=grow>Настройки</h2><small>Профиль № ${uid} · ${uid === 1 ? "Администратор" : "Сотрудник"}</small><button class=flat onclick="dismiss()">✕</button></div>
+        <div id=prefBody><select aria-label="Раздел настроек" id=smallTab>${Object.entries(
+          tabs,
+        )
+          .map(([k, [t]]) => `<option value="${k}">${t}</option>`)
+          .join("")}</select><div id=prefNav>${Object.entries(tabs)
+          .map(([k, [t]]) => `<button data-tab="${k}">${icon(k)} ${t}</button>`)
+          .join("")}</div>
+        <div id=prefPages>${Object.entries(tabs)
+          .map(
+            ([k, [title, scope, content]]) =>
+              `<section hidden id="page-${k}"><h2>${title}</h2><small>${scope}</small><div class=prefCard>${content}</div></section>`,
           )
-            return error("Выберите способ уведомления");
-          let columns = [
-            ...$("panel").querySelectorAll('input[id^="col-"]:checked'),
-          ].map((e) => e.id.slice(4));
-          if (!columns.some((k) => !["by", "when"].includes(k)))
-            return error("Выберите хотя бы один столбец для очереди");
-          if (!columns.length || !val("uname"))
-            return error("Проверьте имя и столбцы");
-          commit((d) => {
-            let t = d.users[uid - 1];
-            Object.assign(t, {
-              name: val("uname"),
-              scale: Math.min(175, Math.max(75, +val("scale"))),
-              mine: flag("startMine"),
-              seconds: alertSeconds(),
-              group: val("group"),
-              sort,
-              dir,
-              columns,
-              customColumns: true,
-            });
-            for (let k of [
-              "colors",
-              "copyButtons",
-              "light",
-              "tight",
-              "animations",
-              "tray",
-              ...Object.keys(alertOptions),
-            ])
-              t[k] = flag(k);
-          });
-        },
-      );
+          .join("")}</div></div>
+        <div class="line prefFoot"><button class=flat data-leave onclick="help()">F1 Справка</button><div class="error grow" id=err></div><button onclick="dismiss()">Отмена</button><button class=primary onclick="saveForm()">Сохранить · Ctrl ↵</button></div>`;
+      $("prefGroup").value = val("group");
+      const nav = $("prefNav"),
+        pages = $("prefPages");
+      function openTab(k) {
+        tab = k;
+        $("smallTab").value = k;
+        lastTab.set(uid, k);
+        for (const b of nav.children) {
+          const selected = b.dataset.tab === k;
+          b.classList.toggle("active", selected);
+          $("page-" + b.dataset.tab).hidden = !selected;
+        }
+        pages.scrollTop = 0;
+        if (k === "startup" && !$("loginOptions").querySelector("input"))
+          loadLogin();
+      }
+      function preview() {
+        for (const b of panel.querySelectorAll("[data-theme]"))
+          b.classList.toggle(
+            "on",
+            flag("light") === (b.dataset.theme === "light"),
+          );
+        const sample = $("sampleRow");
+        sample.classList.toggle("light", flag("light"));
+        sample.style.background = flag("light") ? "#f4f7fc" : "#3c4b66";
+        sample.style.color = flag("light") ? "#1e334e" : "#f4f7ff";
+        sample.style.padding = flag("tight") ? "6px 12px" : "15px 12px";
+        sample.querySelector("b").classList.toggle("colored", flag("colors"));
+        sample.style.fontSize =
+          Math.min(175, Math.max(75, +val("scale"))) + "%";
+        sample.style.setProperty("--markSize", val("markSize") + "px");
+      }
+      function changed() {
+        nav.querySelector('[data-tab="' + tab + '"]').classList.add("dirty");
+        preview();
+      }
+      panel.oninput = (e) => {
+        if (e.target.id !== "smallTab") changed();
+      };
+      $("smallTab").onchange = () => openTab(val("smallTab"));
+      for (const b of panel.querySelectorAll("[data-leave]"))
+        b.addEventListener(
+          "click",
+          (e) => {
+            if (!leavePrefs()) e.stopImmediatePropagation();
+          },
+          true,
+        );
+      nav.onclick = (e) => {
+        const b = e.target.closest("button");
+        if (b) openTab(b.dataset.tab);
+      };
+      pages.onclick = (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        if (b.dataset.theme) $("light").checked = b.dataset.theme === "light";
+        else if (b.dataset.step)
+          $("scale").value = Math.min(
+            175,
+            Math.max(75, +val("scale") + Number(b.dataset.step)),
+          );
+        else if (b.dataset.move) {
+          const el = b.parentElement,
+            other =
+              b.dataset.move === "1"
+                ? el.nextElementSibling
+                : el.previousElementSibling;
+          if (!other) return;
+          if (b.dataset.move === "1") other.after(el);
+          else other.before(el);
+        } else if (b.id === "fitAll") {
+          const headers = $("list").querySelectorAll("th[data-col]");
+          if (!headers.length) return error("Откройте таблицу с записями");
+          for (const th of headers)
+            $("width-" + th.dataset.col).value = measuredWidth(th);
+        } else if (b.id === "resetTable") {
+          $("prefCols").innerHTML = columnList(defaultColumns);
+          $("prefSort").value = "created";
+          $("prefDir").value = "1";
+          $("prefGroup").value = "";
+          $("startMine").checked = uid !== 1;
+          $("copyButtons").checked = false;
+          $("markSize").value = "20";
+        } else return;
+        changed();
+      };
+      openTab(tab);
+      preview();
+      function save() {
+        if (nav.querySelector('[data-tab="startup"].dirty')) {
+          openTab("startup");
+          return error("Сначала примените автозапуск для этого ПК");
+        }
+        if (
+          flag("alerts") &&
+          !flag("popup") &&
+          !flag("blink") &&
+          !flag("sound")
+        ) {
+          openTab("bell");
+          return error("Выберите способ уведомления");
+        }
+        const columns = [
+          ...$("prefCols").querySelectorAll("input:checked"),
+        ].map((e) => e.id.slice(4));
+        if (!columns.some((k) => !["by", "when"].includes(k))) {
+          openTab("table");
+          return error("Выберите столбец для очереди");
+        }
+        const widths = {};
+        for (const k of columnKeys)
+          if (val("width-" + k))
+            widths[k] = Math.max(
+              50,
+              Math.min(600, Math.round(+val("width-" + k))),
+            );
+        const next = {
+          name: val("uname"),
+          scale: Math.min(175, Math.max(75, +val("scale"))),
+          mine: flag("startMine"),
+          seconds: alertSeconds(),
+          group: val("prefGroup"),
+          sort: val("prefSort"),
+          dir: +val("prefDir"),
+          markSize: +val("markSize"),
+          columns,
+          widths,
+          customColumns: true,
+          settingsTab: tab,
+        };
+        for (const k of [
+          "colors",
+          "copyButtons",
+          "light",
+          "tight",
+          "animations",
+          "tray",
+          ...Object.keys(alertOptions),
+        ])
+          next[k] = flag(k);
+        const remember = flag("rememberHere");
+        commit(
+          (d) => {
+            const t = d.users[uid - 1];
+            if (JSON.stringify(t) !== JSON.stringify(u))
+              throw "Профиль изменён на другом ПК. Откройте настройки заново.";
+            if (next.name !== u.name) {
+              checkName(d, uid, next.name);
+              auditUser(d, u, "Переименовать в «" + next.name + "»");
+            }
+            Object.assign(t, next);
+          },
+          () => {
+            sort = next.sort;
+            dir = next.dir;
+            $("group").value = next.group;
+            if (rememberProfile !== remember) {
+              rememberProfile = remember;
+              native("remember", remember ? String(uid) : "0");
+            }
+            draw();
+          },
+        );
+      }
     }
     function switchUser() {
-      if (queued && savingRows.size) {
+      if (activeUser(me()) && queued && savingRows.size) {
         pending.then(switchUser);
         return;
       }
@@ -2939,7 +4128,7 @@
       }
       modal(
         sections[k],
-        '<div class=line><button onclick="settings()">← Настройки</button><input id="lookup" class=grow placeholder="Поиск"><button class=primary id="addEntry">＋ Добавить</button></div><div class=directory id="entries"></div>',
+        '<p><small>Для всех · избранное ЛПУ только для вашего профиля</small></p><div class=line><button onclick="settings()">← Настройки</button><input id="lookup" class=grow placeholder="Поиск"><button class=primary id="addEntry">＋ Добавить</button></div><div class=directory id="entries"></div>',
       );
       const refresh = () => directory(k);
       $("addEntry").onclick = () => editEntry(k, "");
@@ -3113,7 +4302,13 @@
         else saveForm();
         return;
       }
-      if ($("panel").open) return;
+      if ($("panel").open) {
+        if (k === "F1" && $("prefNav")) {
+          e.preventDefault();
+          if (leavePrefs()) help();
+        }
+        return;
+      }
       let fn =
         { F1: help, F2: () => selected && edit(selected), F5: poll }[k] ||
         (c &&

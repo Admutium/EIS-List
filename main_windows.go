@@ -243,7 +243,7 @@ func main() {
 		go func() {
 			var d Database
 			var e error
-			if strings.HasPrefix(change, "purge:") && profileID.Load() != 1 {
+			if (strings.HasPrefix(change, "purge:") || strings.HasPrefix(change, "merge:") || strings.HasPrefix(change, "users:")) && profileID.Load() != 1 {
 				e = errors.New("Только для администратора")
 			} else {
 				d, e = transact(rev, change)
