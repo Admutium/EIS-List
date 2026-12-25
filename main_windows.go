@@ -94,8 +94,16 @@ func main() {
 	}
 	w.Bind("makeShortcut", func() string { return shortcut(launcher) })
 	var hide atomic.Bool
+	windowHidden := func() bool { return call("IsWindowVisible", h) == 0 || call("IsIconic", h) != 0 }
+	w.Bind("windowHidden", windowHidden)
 	var prev uintptr
 	prev = call("SetWindowLongPtrW", h, ^uintptr(3), syscall.NewCallback(func(hwnd, msg, wp, lp uintptr) uintptr {
+		// WM_SHOWWINDOW and WM_SIZE also cover hiding to the tray and minimizing.
+		if msg == 24 || msg == 5 && (wp == 1 || wp == 0 || wp == 2) {
+			w.Dispatch(func() {
+				w.Eval("if(typeof trayVisibility==='function')trayVisibility(" + strconv.FormatBool(windowHidden()) + ")")
+			})
+		}
 		if msg == 16 || msg == 17 {
 			saveWindow()
 		}

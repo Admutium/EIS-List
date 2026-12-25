@@ -189,7 +189,6 @@
     }
     dialog::backdrop {
       background: #091327aa;
-      backdrop-filter: blur(3px);
     }
     @keyframes appear {
       from {
@@ -829,6 +828,30 @@
     .prefs .prefCard button {
       overflow-wrap: anywhere;
     }
+    #list {
+      overflow-anchor: none;
+    }
+    #list .spacer td {
+      padding: 0;
+      border: 0;
+    }
+    #list .windowed {
+      table-layout: fixed;
+    }
+    #list .windowed th {
+      white-space: normal;
+    }
+    #list .windowed .actions {
+      max-width: none;
+    }
+    #list .windowed .recordMarks {
+      max-width: 100%;
+      flex-wrap: wrap;
+    }
+    #list .windowed button.flat {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
   </style>
   <svg width="0" height="0" style="position: absolute" aria-hidden="true">
     <defs>
@@ -1263,7 +1286,7 @@
       type="search"
       placeholder="Поиск по УПД, ЛПУ, контракту…"
       id="q"
-      oninput="draw()"
+      oninput="searchInput()"
     />
     <div class="firmbar wide" id="quick"></div>
     <select id="firm" class="wide" onchange="draw()"></select
@@ -1389,7 +1412,11 @@
       $("notice").innerHTML = s;
       timer = setTimeout(() => ($("notice").textContent = ""), 7000);
     }
+    let prefsScroll = 0;
     function modal(title, html, save) {
+      if ($("panel").open && $("prefPages"))
+        prefsScroll = $("prefPages").scrollTop;
+      $("panel").scrollTop = 0;
       $("panel").classList.remove("prefs");
       $("panel").oninput = null;
       $("panel").innerHTML =
@@ -1407,7 +1434,15 @@
       else login();
     }
     $("panel").oncancel = (e) => {
-      if (!uid || $("panel").inert || !leavePrefs()) e.preventDefault();
+      if (!uid || panel.inert || !leavePrefs()) {
+        e.preventDefault();
+        return;
+      }
+      const back = panel.querySelector("[data-back],#back,#cancelBatch");
+      if (back) {
+        e.preventDefault();
+        back.click();
+      }
     };
     // One writer per window. Capture the user's intent before waiting for a poll.
     let pending = Promise.resolve(),
@@ -1430,7 +1465,10 @@
     }
     function connectionState(k, text) {
       $("state").classList.toggle("offline", k === "offline");
-      $("state").innerHTML = icon(k) + " " + esc(text);
+      const markup = icon(k) + " " + esc(text);
+      if ($("state").markup === markup) return;
+      $("state").innerHTML = markup;
+      $("state").markup = markup;
       if ($("connection")) $("connection").innerHTML = $("state").innerHTML;
     }
     async function refreshDatabase() {
@@ -1442,11 +1480,11 @@
         let r = await request();
         if (r.error) throw r.error;
         meta = r;
-        presence();
         connectionState(
           "online",
           "Синхронизировано · В сети " + (r.online || []).length,
         );
+        if (!r.db.Data) presence();
         if (r.db.Data) {
           db = r.db.Data;
           // Normalize both flags from v0.1.0, including deleted rows.
@@ -1470,8 +1508,10 @@
           if (uid) {
             syncAlerts();
             draw();
-            presence();
-            if ($("panel").open) renderDeletions();
+            if ($("panel").open) {
+              presence();
+              renderDeletions();
+            }
           } else if (!$("panel").open) {
             if (activeUser(db.users[r.remember - 1])) enter(r.remember);
             else login();
@@ -1521,7 +1561,7 @@
             rev = result.db.Rev;
             if (uid) syncAlerts();
             if (form && !keep) panel.close();
-            if (uid) draw();
+            if (uid && !savingRows.size) draw();
             after?.();
             return;
           }
@@ -1597,7 +1637,7 @@
       const users = db.users.filter((u) => !u.removed);
       modal(
         "Пользователи",
-        '<div class=line><button onclick="settings()">← Настройки</button><small>Для всех · обновите все ПК перед изменением профилей</small></div><table><thead><tr><th>ID</th><th>Имя</th><th>Добавлено</th><th>Выгружено</th><th>Статус</th><th></th></tr></thead><tbody>' +
+        '<div class=line><button data-back onclick="returnSettings()">← Настройки</button><small>Для всех · обновите все ПК перед изменением профилей</small></div><table><thead><tr><th>ID</th><th>Имя</th><th>Добавлено</th><th>Выгружено</th><th>Статус</th><th></th></tr></thead><tbody>' +
           users
             .map((u) => {
               const counts = profileUsage(db, u);
@@ -1629,7 +1669,7 @@
       const targets = db.users.filter((t) => activeUser(t) && t.id !== id);
       modal(
         "Профиль № " + id + " · " + u.name,
-        '<button onclick="manageUsers()">← Пользователи</button><div class=line>' +
+        '<button data-back onclick="manageUsers()">← Пользователи</button><div class=line>' +
           field("renameUser", "Имя и фамилия", u.name) +
           '<button id="renameProfile">Переименовать</button></div>' +
           (id === 1
@@ -1827,7 +1867,7 @@
       $("panel").close();
       showAll = false;
       $("mine").checked = me().mine;
-      resetFilters();
+      resetFilters(false);
       $("group").value = me().group || "";
       sort = me().sort || "created";
       dir = me().dir || 1;
@@ -1840,8 +1880,9 @@
         .replace(/[^а-яa-z0-9]/g, "");
     }
     function matches(text, query) {
-      let t = normalize(text),
-        x = normalize(query);
+      return matchNormalized(normalize(text), normalize(query));
+    }
+    function matchNormalized(t, x) {
       if (t.includes(x)) return true;
       let j = 0;
       for (let c of t) if (c === x[j]) j++;
@@ -1896,7 +1937,10 @@
         w = cell.offsetWidth;
       document.onmousemove = (e) => {
         cell.style.width = cell.style.minWidth =
-          Math.max(55, w + e.clientX - x) + "px";
+          Math.min(
+            600,
+            Math.max(55, w + (e.clientX - x) / (me().scale / 100)),
+          ) + "px";
       };
       document.onmouseup = () => {
         document.onmousemove = document.onmouseup = null;
@@ -2008,33 +2052,288 @@
         };
       }
     }
+    // Keep only the visible rows and a buffer. The prefix sums include measured
+    // heights, so wrapped text, group headings and mini cards need no fixed height.
+    const list = $("list"),
+      panel = $("panel");
+    let view = null,
+      redrawPending = false,
+      inTray = false,
+      frame = 0,
+      searchTimer;
+    const collator = new Intl.Collator("ru", { numeric: true });
+    const cachedFields = new WeakMap();
+    let sortedView, firmSource, firmChoices, chromeKey;
+    function searchRow(r, q) {
+      let fields = cachedFields.get(r);
+      const alias = db.aliases[r.lpu],
+        author = nameOf(r.author),
+        by = nameOf(r.by);
+      if (
+        !fields ||
+        fields.alias !== alias ||
+        fields.author !== author ||
+        fields.by !== by
+      ) {
+        fields = {
+          alias,
+          author,
+          by,
+          text: [
+            r.num,
+            r.firm,
+            r.lpu,
+            alias,
+            r.manager,
+            r.subject,
+            r.comment,
+            contract(r),
+            author,
+            by,
+          ].map(normalize),
+        };
+        cachedFields.set(r, fields);
+      }
+      return fields.text.some((t) => matchNormalized(t, q));
+    }
+    function searchInput() {
+      clearTimeout(searchTimer);
+      if (showAll && db.rows.length > 100 && val("q"))
+        searchTimer = setTimeout(draw, 85);
+      else draw();
+    }
+    function hiddenList() {
+      return inTray || document.hidden || panel.open;
+    }
+    function flushList() {
+      if (hiddenList()) return;
+      if (redrawPending) draw();
+      else {
+        presence();
+        scheduleWindow();
+      }
+    }
+    function trayVisibility(hidden) {
+      if (inTray === hidden) return;
+      inTray = hidden;
+      flushList();
+    }
+    document.addEventListener("visibilitychange", flushList);
+    panel.addEventListener("close", flushList);
+    function scheduleWindow() {
+      if (!view?.large || frame || hiddenList()) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (view?.large && !hiddenList()) paintWindow(view, false);
+      });
+    }
+    list.addEventListener("scroll", scheduleWindow, { passive: true });
+    new ResizeObserver(() => {
+      if (view?.large && !hiddenList()) paintWindow(view, true);
+    }).observe(list);
+
+    function indexAt(v, y) {
+      let low = 0,
+        high = v.items.length;
+      while (high - low > 1) {
+        const mid = (low + high) >> 1;
+        if (v.offset[mid] <= y) low = mid;
+        else high = mid;
+      }
+      return low;
+    }
+    function sumHeights(v, start = 0) {
+      for (let j = start; j < v.items.length; j++)
+        v.offset[j + 1] =
+          v.offset[j] + (v.heights.get(v.items[j].id) ?? v.estimate);
+    }
+    function paintWindow(v, force, top = list.scrollTop) {
+      const size = v.items.length,
+        anchor = indexAt(v, top),
+        bottom = indexAt(v, top + list.clientHeight);
+      if (!force && anchor >= v.start + 8 && bottom < v.end - 8) return;
+      const start = v.large ? Math.max(0, anchor - 22) : 0,
+        end = v.large ? Math.min(size, bottom + 24) : size;
+      if (!force && start === v.start && end === v.end) return;
+      v.start = start;
+      v.end = end;
+      const nodes = new Map();
+      for (let i = start; i < end; i++) {
+        const item = v.items[i],
+          key = item.id;
+        let el = v.nodes.get(key);
+        if (force || !el) {
+          const text = v.render(item);
+          if (!el || text !== el.rowSource) {
+            const template = document.createElement("template");
+            template.innerHTML = text;
+            el = template.content.firstElementChild;
+            el.rowSource = text;
+          }
+        }
+        nodes.set(key, el);
+      }
+      for (const [key, el] of v.nodes) if (nodes.get(key) !== el) el.remove();
+      let next = v.after;
+      for (let i = end - 1; i >= start; i--) {
+        const el = nodes.get(v.items[i].id);
+        if (el.parentNode !== v.parent || el.nextSibling !== next)
+          v.parent.insertBefore(el, next);
+        next = el;
+      }
+      v.nodes = nodes;
+      presence();
+      if (!v.large) return;
+      const old = v.offset[anchor],
+        zoom = Number(me().scale || 100) / 100;
+      let firstChanged = size;
+      for (let j = start; j < end; j++) {
+        const key = v.items[j].id,
+          h = nodes.get(key).getBoundingClientRect().height / zoom;
+        if (h > 0 && h !== v.heights.get(key)) {
+          v.heights.set(key, h);
+          firstChanged = Math.min(firstChanged, j);
+        }
+      }
+      sumHeights(v, firstChanged);
+      v.before.style.height = v.offset[start] + "px";
+      v.after.style.height = v.offset[size] - v.offset[end] + "px";
+      list.scrollTop = top + v.offset[anchor] - old;
+    }
+    function updateList(items, header, render, cols, selection, rows) {
+      if (!items.length) {
+        view = null;
+        list.innerHTML =
+          "<center><h3>Нет записей</h3>Добавьте УПД или измените фильтры</center>";
+        return;
+      }
+      const large = items.length > 100;
+      const shape = JSON.stringify([
+        header,
+        mini,
+        large,
+        me().tight,
+        me().scale,
+        uid,
+      ]);
+      const prev = view,
+        same = prev?.shape === shape;
+      let top = prev?.selection === selection ? list.scrollTop : 0;
+      const v = {
+        items,
+        header,
+        render,
+        cols,
+        selection,
+        rows,
+        shape,
+        large,
+        nodes: prev?.nodes ?? new Map(),
+        heights: same ? prev.heights : new Map(),
+        estimate: mini ? 145 : me().tight ? 42 : 54,
+        offset: new Float64Array(items.length + 1),
+      };
+      view = v;
+      if (!same) {
+        list.innerHTML = mini ? "" : header + "</tbody></table>";
+        enableDrag();
+      }
+      v.parent = mini ? list : list.querySelector("tbody");
+      v.after = v.before = null;
+      if (large) {
+        if (same) {
+          v.before = prev.before;
+          v.after = prev.after;
+        } else {
+          for (const k of ["before", "after"]) {
+            const el = document.createElement(mini ? "div" : "tr");
+            el.className = "spacer";
+            el.setAttribute("aria-hidden", "true");
+            if (!mini) el.insertCell().colSpan = cols.length + 1;
+            v[k] = el;
+            v.parent.append(el);
+          }
+        }
+        sumHeights(v);
+        if (top && prev?.large) {
+          const idx = indexAt(prev, top),
+            id = prev.items[idx].id;
+          const moved = items.findIndex((x) => x.id === id);
+          if (moved >= 0) top = v.offset[moved] + top - prev.offset[idx];
+        }
+        top = Math.max(
+          0,
+          Math.min(
+            top,
+            v.offset[items.length] - list.clientHeight + (mini ? 0 : 40),
+          ),
+        );
+      }
+      paintWindow(v, true, top);
+      if (!large) list.scrollTop = top;
+    }
     function draw() {
       if (!uid) return;
-      let u = me();
-      document.body.style.setProperty("--markSize", (u.markSize || 20) + "px");
-      native("hide", String(u.tray));
-      document.body.className =
-        ["light", "tight"].filter((k) => u[k]).join(" ") +
-        (u.animations ? " animated" : "") +
-        (mini ? " mini" : "");
-      document.body.style.zoom = u.scale + "%";
-      document.body.style.setProperty("--dialogScale", (u.scale || 100) / 100);
-      document.body.style.height = 10000 / u.scale + "vh";
-      $("theme").innerHTML = icon(u.light ? "moon" : "sun");
-      $("theme").title = u.light
-        ? "Включить тёмную тему"
-        : "Включить светлую тему";
-      $("who").textContent = u.name + " ▾";
-      const firms = [
-        ...new Set([
-          ...dict("firm"),
-          ...db.rows.filter((r) => !r.deleted).map((r) => r.firm),
-        ]),
-      ];
+      if (hiddenList()) {
+        redrawPending = true;
+        return;
+      }
+      redrawPending = false;
+      clearTimeout(searchTimer);
+      const u = me();
+      const styleKey = JSON.stringify([
+        uid,
+        u.name,
+        u.markSize,
+        u.tray,
+        u.light,
+        u.tight,
+        u.animations,
+        u.scale,
+        mini,
+      ]);
+      if (chromeKey !== styleKey) {
+        chromeKey = styleKey;
+        document.body.style.setProperty(
+          "--markSize",
+          (u.markSize || 20) + "px",
+        );
+        native("hide", String(u.tray));
+        document.body.className =
+          ["light", "tight"].filter((k) => u[k]).join(" ") +
+          (u.animations ? " animated" : "") +
+          (mini ? " mini" : "");
+        document.body.style.zoom = u.scale + "%";
+        document.body.style.setProperty(
+          "--dialogScale",
+          (u.scale || 100) / 100,
+        );
+        document.body.style.height = 10000 / u.scale + "vh";
+        $("theme").innerHTML = icon(u.light ? "moon" : "sun");
+        $("theme").title = u.light
+          ? "Включить тёмную тему"
+          : "Включить светлую тему";
+        $("who").textContent = u.name + " ▾";
+      }
+      if (firmSource !== db) {
+        firmSource = db;
+        firmChoices = [
+          ...new Set([
+            ...dict("firm"),
+            ...db.rows.filter((r) => !r.deleted).map((r) => r.firm),
+          ]),
+        ];
+      }
+      const firms = firmChoices;
       let f = val("firm");
-      $("firm").innerHTML = options(["Все фирмы", ...firms], f);
+      const firmHTML = options(["Все фирмы", ...firms], f);
+      if ($("firm").choices !== firmHTML) {
+        $("firm").innerHTML = firmHTML;
+        $("firm").choices = firmHTML;
+      }
+      const mine = flag("mine");
       let rows = db.rows.filter(
-        (r) => !r.deleted && (!flag("mine") || r.people.includes(uid)),
+        (r) => !r.deleted && (!mine || r.people.includes(uid)),
       );
       $("pending").textContent =
         "К выгрузке  " + rows.filter((r) => !r.by).length;
@@ -2043,7 +2342,7 @@
       $("full").classList.toggle("on", showAll);
       const active = $("firm").selectedIndex;
       $("firm").hidden = firms.length <= 6;
-      $("quick").innerHTML =
+      const quickHTML =
         firms.length > 6
           ? ""
           : ["Все", ...firms]
@@ -2058,11 +2357,16 @@
                   "</button>",
               )
               .join("");
-      let query = val("q");
+      if ($("quick").markup !== quickHTML) {
+        $("quick").innerHTML = quickHTML;
+        $("quick").markup = quickHTML;
+      }
+      let query = normalize(val("q"));
+      const firmFilter = active ? val("firm") : "";
       rows = rows.filter(
         (r) =>
           (showAll || !r.by) &&
-          (!$("firm").selectedIndex || r.firm === val("firm")) &&
+          (!firmFilter || r.firm === firmFilter) &&
           (!filter.mine || r.by === uid) &&
           (!filter.from || r.day >= filter.from) &&
           (!filter.to || r.day <= filter.to) &&
@@ -2075,43 +2379,76 @@
           ["author", "manager", "lpu"].every(
             (k) => !filter[k] || matches(get(r, k), filter[k]),
           ) &&
-          (!query ||
-            [
-              r.num,
-              r.firm,
-              r.lpu,
-              db.aliases[r.lpu],
-              r.manager,
-              r.subject,
-              r.comment,
-              contract(r),
-              nameOf(r.author),
-              nameOf(r.by),
-            ].some((x) => matches(x, query))),
+          (!query || searchRow(r, query)),
       );
-      let g = val("group"),
-        compare = (a, b, k) =>
-          String(get(a, k)).localeCompare(String(get(b, k)), "ru", {
-            numeric: true,
-          });
-      rows.sort(
-        (a, b) =>
-          (g && compare(a, b, g)) || dir * compare(a, b, sort) || a.id - b.id,
-      );
+      const g = val("group"),
+        selection = JSON.stringify([
+          uid,
+          mini,
+          showAll,
+          flag("mine"),
+          firmFilter,
+          query,
+          filter,
+          g,
+          sort,
+          dir,
+        ]);
+      if (sortedView?.db === db && sortedView.selection === selection)
+        rows = sortedView.rows;
+      else {
+        const comparator = (k) => {
+          if (k === "created" || k === "when")
+            return (a, b) => (a[k] || 0) - (b[k] || 0);
+          const keys = [];
+          for (const r of rows) keys[r.id] = String(get(r, k));
+          return (a, b) => collator.compare(keys[a.id], keys[b.id]);
+        };
+        const compareGroup = g && comparator(g),
+          compareSort = comparator(sort);
+        rows.sort(
+          (a, b) =>
+            (g && compareGroup(a, b)) || dir * compareSort(a, b) || a.id - b.id,
+        );
+        sortedView = { db, selection, rows };
+      }
       let cols = visible(u).filter(
         (k) => showAll || !["by", "when"].includes(k),
       );
       if (!cols.length) cols = ["num"];
+      const widths = {
+        created: 155,
+        day: 120,
+        num: 180,
+        firm: 135,
+        lpu: 220,
+        subject: 180,
+        contract: 130,
+        manager: 130,
+        author: 140,
+        by: 130,
+        when: 155,
+      };
+      const width = (k) =>
+        Math.min(600, Math.max(55, Number(u.widths?.[k]) || widths[k]));
+      const actionWidth =
+        (showAll ? 315 : 255) + (cols.includes("num") ? 0 : 170);
+      const fixed = rows.length > 100;
+      const head = fixed
+        ? `<table class="windowed" style="min-width:${cols.reduce((n, k) => n + width(k), actionWidth)}px">`
+        : "<table>";
       let html = mini
         ? ""
-        : "<table><thead><tr>" +
+        : head +
+          "<thead><tr>" +
           cols
             .map(
               (k) =>
                 '<th draggable="true" data-col="' +
                 k +
-                '" title="Перетащите для перемещения, нажмите для сортировки" style="min-width:' +
-                (u.widths?.[k] || (k === "firm" ? 135 : 0)) +
+                '" title="Перетащите для перемещения, нажмите для сортировки" style="' +
+                (fixed ? "width:" : "min-width:") +
+                (fixed ? width(k) : u.widths?.[k] || (k === "firm" ? 135 : 0)) +
                 'px" onclick="order(\'' +
                 k +
                 "')\">" +
@@ -2122,137 +2459,132 @@
                 "')\"></i></th>",
             )
             .join("") +
-          "<th></th></tr></thead><tbody>";
-      let groups = new Map();
-      for (let r of rows) {
-        let key = get(r, g) || "Без значения";
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(r);
-      }
-      for (let [key, items] of groups) {
-        if (g && !mini) {
-          html +=
-            '<tr class=group onclick="collapse(this.dataset.key)" data-key="' +
-            esc(key) +
-            '"><td colspan=20>' +
-            (collapsed.has(key) ? "▸ " : "▾ ") +
-            esc(key) +
-            " · " +
-            items.length +
-            "</td></tr>";
-          if (collapsed.has(key)) continue;
+          `<th style="${fixed ? "width:" + actionWidth + "px" : ""}"></th></tr></thead><tbody>`;
+      let items = rows;
+      if (g && !mini) {
+        const groups = new Map();
+        for (const r of rows) {
+          const key = get(r, g) || "Без значения";
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(r);
         }
-        for (let r of items) {
-          let i = r.id,
-            icons =
-              '<span data-viewer="' +
+        items = [];
+        for (const [key, group] of groups) {
+          items.push({
+            id: "group:" + key,
+            heading: `<tr class=group onclick="collapse(this.dataset.key)" data-key="${esc(key)}"><td colspan="${cols.length + 1}">${collapsed.has(key) ? "▸ " : "▾ "}${esc(key)} · ${group.length}</td></tr>`,
+          });
+          if (!collapsed.has(key)) for (const item of group) items.push(item);
+        }
+      }
+      function renderRow(r) {
+        if (r.heading) return r.heading;
+        let i = r.id,
+          icons =
+            '<span data-viewer="' +
+            i +
+            '"></span>' +
+            "<span class=recordMarks>" +
+            markKeys.map((k) => (r[k] ? marks[k] : "")).join("") +
+            (r.comment ? icon("chat", "Общий комментарий") : "") +
+            (r.notes[uid] ? icon("note", "Личная заметка") : "") +
+            "</span>";
+        const rowClass = r.by
+          ? ' class="uploaded"'
+          : r.urgent
+            ? ' class="urgentRow"'
+            : "";
+        let actions =
+          folderButton(r) +
+          (r.by ? '<span class="status">✓ Выгружено</span>' : "") +
+          '<button data-save="' +
+          i +
+          '" ' +
+          (savingRows.has(i) ? "disabled" : "") +
+          ' class=done onclick="event.stopPropagation();toggle(' +
+          i +
+          ')">' +
+          (savingRows.has(i)
+            ? "Сохранение…"
+            : r.by
+              ? "↶ В очередь"
+              : "Отметить выгрузку") +
+          '</button> <button class=flat onclick="event.stopPropagation();more(' +
+          i +
+          ')">•••</button>';
+        let copy = (k) =>
+          !u.copyButtons || !r[k]
+            ? esc(k === "contract" ? contract(r) : r[k])
+            : '<button class=flat title="Скопировать" onclick="event.stopPropagation();copyValue(' +
               i +
-              '"></span>' +
-              "<span class=recordMarks>" +
-              markKeys.map((k) => (r[k] ? marks[k] : "")).join("") +
-              (r.comment ? icon("chat", "Общий комментарий") : "") +
-              (r.notes[uid] ? icon("note", "Личная заметка") : "") +
-              "</span>";
-          const rowClass = r.by
-            ? ' class="uploaded"'
-            : r.urgent
-              ? ' class="urgentRow"'
-              : "";
-          let actions =
-            folderButton(r) +
-            (r.by ? '<span class="status">✓ Выгружено</span>' : "") +
-            '<button data-save="' +
-            i +
-            '" ' +
-            (savingRows.has(i) ? "disabled" : "") +
-            ' class=done onclick="event.stopPropagation();toggle(' +
-            i +
-            ')">' +
-            (savingRows.has(i)
-              ? "Сохранение…"
-              : r.by
-                ? "↶ В очередь"
-                : "Отметить выгрузку") +
-            '</button> <button class=flat onclick="event.stopPropagation();more(' +
-            i +
-            ')">•••</button>';
-          let copy = (k) =>
-            !u.copyButtons || !r[k]
-              ? esc(k === "contract" ? contract(r) : r[k])
-              : '<button class=flat title="Скопировать" onclick="event.stopPropagation();copyValue(' +
-                i +
-                ",'" +
-                k +
-                "')\">" +
-                esc(k === "contract" ? contract(r) : r[k]) +
-                " ⧉</button>";
-          if (mini) {
-            html +=
-              "<article" +
-              rowClass +
-              ' onclick="edit(' +
-              i +
-              ')"><b>' +
-              badge(r.firm) +
-              " · " +
-              copy("num") +
-              icons +
-              "</b><br>" +
-              esc(r.lpu) +
-              " " +
-              copy("contract") +
-              "<p>" +
-              esc(r.comment) +
-              "</p>" +
-              actions +
-              "</article>";
-            continue;
-          }
-          html +=
-            "<tr" +
+              ",'" +
+              k +
+              "')\">" +
+              esc(k === "contract" ? contract(r) : r[k]) +
+              " ⧉</button>";
+        if (mini) {
+          return (
+            "<article" +
             rowClass +
-            ' title="' +
+            ' onclick="edit(' +
+            i +
+            ')"><b>' +
+            badge(r.firm) +
+            " · " +
+            copy("num") +
+            icons +
+            "</b><br>" +
+            esc(r.lpu) +
+            " " +
+            copy("contract") +
+            "<p>" +
             esc(r.comment) +
-            '" onclick="edit(' +
-            i +
-            ')" onmouseenter="selected=' +
-            i +
-            '">' +
-            cols
-              .map(
-                (k) =>
-                  "<td>" +
-                  (k === "num"
-                    ? copy(k) + icons
-                    : k === "contract"
-                      ? copy(k)
-                      : k === "firm"
-                        ? badge(r.firm)
-                        : k === "lpu"
-                          ? "<b>" +
-                            esc(r.lpu || "ЛПУ не указано") +
-                            "</b><small>" +
-                            (cols.includes("subject") ? "" : esc(r.subject)) +
-                            "</small>"
-                          : k === "created" || k === "when"
-                            ? r[k]
-                              ? date(r[k])
-                              : ""
-                            : esc(get(r, k))) +
-                  "</td>",
-              )
-              .join("") +
-            "<td class=actions>" +
-            (cols.includes("num") ? "" : icons) +
+            "</p>" +
             actions +
-            "</td></tr>";
+            "</article>"
+          );
         }
+        return (
+          "<tr" +
+          rowClass +
+          ' title="' +
+          esc(r.comment) +
+          '" onclick="edit(' +
+          i +
+          ')" onmouseenter="selected=' +
+          i +
+          '">' +
+          cols
+            .map(
+              (k) =>
+                "<td>" +
+                (k === "num"
+                  ? copy(k) + icons
+                  : k === "contract"
+                    ? copy(k)
+                    : k === "firm"
+                      ? badge(r.firm)
+                      : k === "lpu"
+                        ? "<b>" +
+                          esc(r.lpu || "ЛПУ не указано") +
+                          "</b><small>" +
+                          (cols.includes("subject") ? "" : esc(r.subject)) +
+                          "</small>"
+                        : k === "created" || k === "when"
+                          ? r[k]
+                            ? date(r[k])
+                            : ""
+                          : esc(get(r, k))) +
+                "</td>",
+            )
+            .join("") +
+          "<td class=actions>" +
+          (cols.includes("num") ? "" : icons) +
+          actions +
+          "</td></tr>"
+        );
       }
-      $("list").innerHTML = rows.length
-        ? html + (mini ? "" : "</tbody></table>")
-        : "<center><h3>Нет записей</h3>Добавьте УПД или измените фильтры</center>";
-      enableDrag();
-      presence();
+      updateList(items, html, renderRow, cols, selection, rows);
       $("count").textContent =
         "Показано " +
         rows.length +
@@ -2274,12 +2606,12 @@
       else collapsed.add(k);
       draw();
     }
-    function resetFilters() {
+    function resetFilters(refresh = true) {
       filter = {};
       $("q").value = "";
       $("firm").selectedIndex = 0;
       $("group").selectedIndex = 0;
-      draw();
+      if (refresh) draw();
     }
     function miniMode() {
       mini = !mini;
@@ -2353,8 +2685,12 @@
           .filter(Boolean)
           .join(" · ");
       }
-      for (const el of document.querySelectorAll("[data-viewer]")) {
+      if (hiddenList()) return;
+      for (const el of list.querySelectorAll("[data-viewer]")) {
         const names = editors(Number(el.dataset.viewer));
+        if (el.dataset.names === names || (!names && !el.dataset.names))
+          continue;
+        el.dataset.names = names;
         el.innerHTML = names ? icon("profile") : "";
         el.title = names ? "Открыли: " + names : "";
       }
@@ -2403,6 +2739,55 @@
         );
       return button;
     }
+    // Include rows outside the mounted window in auto-fit, without building
+    // thousands of hidden table cells. Keep the existing DOM measurement as
+    // a lower bound for visible buttons, badges and the column header.
+    function unseenWidth(k) {
+      if (!view?.large) return 0;
+      const ctx = document.createElement("canvas").getContext("2d");
+      const style = getComputedStyle(list);
+      ctx.font =
+        (k === "firm" || k === "lpu" ? "600 " : "") +
+        style.fontSize +
+        " " +
+        style.fontFamily;
+      const widths = new Map();
+      const measure = (value) => {
+        if (!value) return 0;
+        if (!widths.has(value)) widths.set(value, ctx.measureText(value).width);
+        return widths.get(value);
+      };
+      let max = 0;
+      const u = me();
+      for (const r of view.rows) {
+        let w;
+        if (k === "created" || k === "when") {
+          // The displayed format has a fixed number of digits.
+          if (!r[k]) continue;
+          return Math.ceil(measure(date(r[k]))) + 34;
+        }
+        if (k === "lpu")
+          w = Math.max(
+            measure(r.lpu || "ЛПУ не указано"),
+            view.cols.includes("subject") ? 0 : measure(r.subject),
+          );
+        else if (k === "firm") w = measure(r.firm) + 20;
+        else if (k === "num" || k === "contract") {
+          w =
+            measure(k === "num" ? r.num : contract(r)) +
+            (u.copyButtons ? 34 : 0);
+          if (k === "num")
+            w +=
+              (markKeys.filter((key) => r[key]).length +
+                Number(!!r.comment) +
+                Number(!!r.notes[uid])) *
+              ((u.markSize || 20) + 4);
+        } else w = measure(get(r, k));
+        max = Math.max(max, w + 32);
+        if (max >= 600) return 600;
+      }
+      return Math.ceil(max);
+    }
     function measuredWidth(th) {
       let width = 0;
       const probe = document.createElement("table");
@@ -2410,14 +2795,15 @@
         "position:fixed;visibility:hidden;width:max-content;white-space:nowrap;top:0";
       document.body.append(probe);
       for (const tr of th.closest("table").rows) {
-        if (tr.classList.contains("group")) continue;
+        if (tr.classList.contains("group") || tr.classList.contains("spacer"))
+          continue;
         const cell = tr.cells[th.cellIndex].cloneNode(true);
         cell.style.cssText = "max-width:none;min-width:0;white-space:nowrap";
         probe.insertRow().append(cell);
       }
       width = Math.min(600, probe.offsetWidth + 4);
       probe.remove();
-      return width;
+      return Math.min(600, Math.max(width, unseenWidth(th.dataset.col)));
     }
     function fitColumn(e) {
       e.stopPropagation();
@@ -2433,7 +2819,8 @@
       if (uid !== 1) return;
       modal(
         "Статистика",
-        '<div class="line"><select id="period"><option value="month">Месяц</option><option value="day">День</option><option value="all">Всё время</option><option value="range">Свой период</option></select>' +
+        settingsBack +
+          '<div class="line"><select id="period"><option value="month">Месяц</option><option value="day">День</option><option value="all">Всё время</option><option value="range">Свой период</option></select>' +
           field("since", "С", today().slice(0, 7) + "-01", "date") +
           field("until", "По", today(), "date") +
           '</div><div id="report"></div>',
@@ -2847,7 +3234,7 @@
         for (const e of deletionEvents(t)) if (e.deleted) names.add(e.name);
       modal(
         "Корзина и история удалений",
-        '<div class=line><button onclick="settings()">← Настройки</button><label>' +
+        '<div class=line><button data-back onclick="returnSettings()">← Настройки</button><label>' +
           "<input type=radio name=tab id=onlyTrash" +
           check(onlyTrash) +
           "> Корзина</label><label><input type=radio name=tab id=auditTab" +
@@ -3155,6 +3542,7 @@
       for (const button of document.querySelectorAll(
         '[data-save="' + i + '"]',
       )) {
+        button.closest("tr,article").rowSource = null;
         button.disabled = true;
         button.textContent = "Сохранение…";
       }
@@ -3288,7 +3676,8 @@
       const s = docSettings();
       modal(
         "Папки и документы",
-        '<div class=line><input class=grow id="rootPath" placeholder="Путь к папке" value="' +
+        settingsBack +
+          '<div class=line><input class=grow id="rootPath" placeholder="Путь к папке" value="' +
           esc(s.Root) +
           '"><button id="browse">Обзор…</button></div><div class=grid>' +
           Object.entries({
@@ -3318,7 +3707,10 @@
               (d) => {
                 d.users[0].documents = settings;
               },
-              () => toast("Папка доступна. Настройки сохранены"),
+              () => {
+                returnSettings();
+                error("Папка доступна. Настройки сохранены");
+              },
             );
           } catch (e) {
             error(e);
@@ -3701,7 +4093,7 @@
           },
         ],
         {
-          light: flag("light"),
+          light: $("light") ? flag("light") : !!me().light,
           popup: true,
           blink: flag("blink"),
           sound: flag("sound"),
@@ -3733,6 +4125,12 @@
     }
 
     const lastTab = new Map();
+    const settingsBack =
+      '<button class=flat data-back onclick="returnSettings()">← Настройки</button>';
+    function returnSettings() {
+      settings();
+      $("prefPages").scrollTop = prefsScroll;
+    }
     function leavePrefs() {
       return (
         !$("panel").open ||
@@ -3767,7 +4165,7 @@
         profile: [
           "Профиль",
           personal,
-          `<div class=grid>${field("uname", "Имя и фамилия", u.name)}<p>ID ${uid} · ${uid === 1 ? "Администратор" : "Сотрудник"}</p></div>
+          () => `<div class=grid>${field("uname", "Имя и фамилия", u.name)}<p>ID ${uid} · ${uid === 1 ? "Администратор" : "Сотрудник"}</p></div>
         ${toggle("tray", "Крестик сворачивает в трей")}
         <p><small>${pc}</small></p>${toggle("rememberHere", "Запомнить профиль на этом ПК", rememberProfile)}
         <p><button onclick="makeShortcut().then(error)">Создать ярлык на рабочем столе</button></p>
@@ -3776,7 +4174,7 @@
         appearance: [
           "Внешний вид",
           personal,
-          `<input hidden type=checkbox id=light ${check(u.light)}>
+          () => `<input hidden type=checkbox id=light ${check(u.light)}>
         <div class="prefRow">Тема<div class=line><button data-theme="dark">${icon("moon")} Тёмная</button><button data-theme="light">${icon("sun")} Светлая</button></div></div>
         <div class=prefRow>Масштаб интерфейса, %<div class=line><button data-step="-5">−</button><input id=scale type=number min=75 max=175 value="${Number(u.scale) || 100}"><button data-step="5">＋</button></div></div>
         ${toggle("colors", "Цвета фирм", u.colors !== false)}${toggle("tight", "Компактные строки")}${toggle("animations", "Анимации интерфейса")}
@@ -3785,7 +4183,7 @@
         table: [
           "Таблица",
           personal,
-          `
+          () => `
         ${toggle("startMine", "Только мои при запуске", u.mine)}${toggle("copyButtons", "Кнопки копирования номеров")}
         <p>${choice("markSize", "Значки УПД", { 16: "16 px", 20: "20 px", 24: "24 px" }, u.markSize || 20)}</p>
         <div class=line>${choice("prefSort", "Сортировка", Object.fromEntries(columnKeys.map((k) => [k, labels[k]])), sort)}
@@ -3798,35 +4196,37 @@
         books: [
           "Справочники",
           "Для всех · избранные ЛПУ сохраняются в вашем профиле",
-          Object.entries(sections)
-            .map(
-              ([k, t]) =>
-                `<p><button data-leave onclick="directory('${k}')">${t}</button></p>`,
-            )
-            .join(""),
+          () =>
+            Object.entries(sections)
+              .map(
+                ([k, t]) =>
+                  `<p><button data-leave onclick="directory('${k}')">${t}</button></p>`,
+              )
+              .join(""),
         ],
         bell: [
           "Уведомления",
           personal,
-          `<h3>Уведомления о новых УПД</h3>${Object.entries(alertOptions)
-            .map(([k, t]) =>
-              toggle(k, t, u[k] ?? ["popup", "blink"].includes(k)),
-            )
-            .join(
-              "",
-            )}<p>${field("seconds", "Показ, сек · 3–60 ", u.seconds || 10, "number")}</p><small>Проверяется вся очередь. Наведение приостанавливает отсчёт. Срочные остаются до закрытия, выгрузки или удаления.</small><p><button onclick="testNotice()">Проверить уведомление</button></p>`,
+          () =>
+            `<h3>Уведомления о новых УПД</h3>${Object.entries(alertOptions)
+              .map(([k, t]) =>
+                toggle(k, t, u[k] ?? ["popup", "blink"].includes(k)),
+              )
+              .join(
+                "",
+              )}<p>${field("seconds", "Показ, сек · 3–60 ", u.seconds || 10, "number")}</p><small>Проверяется вся очередь. Наведение приостанавливает отсчёт. Срочные остаются до закрытия, выгрузки или удаления.</small><p><button onclick="testNotice()">Проверить уведомление</button></p>`,
         ],
         startup: [
           "Автозапуск",
           pc,
-          "<h3>Запуск с Windows</h3><div id=loginOptions>Загрузка…</div>",
+          () => "<h3>Запуск с Windows</h3><div id=loginOptions>Загрузка…</div>",
         ],
         ...(uid === 1
           ? {
               admin: [
                 "Администрирование",
                 "Для всех · доступно администратору",
-                `
+                () => `
           <div class="grid"><button data-leave onclick="manageUsers()">Пользователи</button><button data-leave onclick="stats()">Статистика</button><button data-leave onclick="sessions()">Сеансы</button>
           <button data-leave id=deletions onclick="deletionHistory()">История удалений · корзина (${db.rows.filter((t) => t.deleted && !t.purged).length})</button></div>
           <h3>Общая база</h3><p>${esc(meta.folder)} · ${((meta.size || 0) / 1024).toFixed(1)} КБ</p><p>Автоочистка копий · ${meta.cleanupFailed ? "ошибка" : "включена"}</p><button onclick="backup()">Создать копию</button>
@@ -3837,7 +4237,7 @@
         update: [
           "Обновления и диагностика",
           pc,
-          `<h3>ЕИС-Лист ${esc(meta.version)}</h3><p id=updateStatus>${esc(releaseInfo.Status || meta.update)}</p><pre id=updateNotes>${esc(releaseInfo.Notes)}</pre>
+          () => `<h3>ЕИС-Лист ${esc(meta.version)}</h3><p id=updateStatus>${esc(releaseInfo.Status || meta.update)}</p><pre id=updateNotes>${esc(releaseInfo.Notes)}</pre>
           <button id=restart ${releaseInfo.Tag ? "" : "hidden"} onclick="restart()">Обновить и перезапустить</button>
           <button onclick="native('update','');$('updateStatus').textContent='Проверка GitHub…'">Проверить GitHub</button>
           <h3>Общая база</h3><p>${esc(meta.folder)} · ${((meta.size || 0) / 1024).toFixed(1)} КБ · ${db.rows.filter((t) => !t.purged).length} УПД</p><p id=connection>${$("state").innerHTML}</p>
@@ -3846,8 +4246,8 @@
       };
       let tab = lastTab.get(uid) || u.settingsTab || "profile";
       if (!Object.prototype.hasOwnProperty.call(tabs, tab)) tab = "profile";
-      modal("Настройки", "", save);
-      const panel = $("panel");
+      panel.oninput = null;
+      panel.onsave = save;
       panel.classList.add("prefs");
       panel.innerHTML = `<div class="line prefHead">${icon("settings")}<h2 class=grow>Настройки</h2><small>Профиль № ${uid} · ${uid === 1 ? "Администратор" : "Сотрудник"}</small><button class=flat onclick="dismiss()">✕</button></div>
         <div id=prefBody><select aria-label="Раздел настроек" id=smallTab>${Object.entries(
@@ -3858,16 +4258,22 @@
           .map(([k, [t]]) => `<button data-tab="${k}">${icon(k)} ${t}</button>`)
           .join("")}</div>
         <div id=prefPages>${Object.entries(tabs)
-          .map(
-            ([k, [title, scope, content]]) =>
-              `<section hidden id="page-${k}"><h2>${title}</h2><small>${scope}</small><div class=prefCard>${content}</div></section>`,
-          )
+          .map(([k]) => `<section hidden id="page-${k}"></section>`)
           .join("")}</div></div>
         <div class="line prefFoot"><button class=flat data-leave onclick="help()">F1 Справка</button><div class="error grow" id=err></div><button onclick="dismiss()">Отмена</button><button class=primary onclick="saveForm()">Сохранить · Ctrl ↵</button></div>`;
-      $("prefGroup").value = val("group");
+      const offsets = new Map();
+      function mount(k) {
+        const section = $("page-" + k);
+        if (section.childElementCount) return;
+        const [title, scope, content] = tabs[k];
+        section.innerHTML = `<h2>${title}</h2><small>${scope}</small><div class=prefCard>${content()}</div>`;
+        if (k === "table") $("prefGroup").value = val("group");
+      }
       const nav = $("prefNav"),
         pages = $("prefPages");
       function openTab(k) {
+        offsets.set(tab, pages.scrollTop);
+        mount(k);
         tab = k;
         $("smallTab").value = k;
         lastTab.set(uid, k);
@@ -3876,11 +4282,13 @@
           b.classList.toggle("active", selected);
           $("page-" + b.dataset.tab).hidden = !selected;
         }
-        pages.scrollTop = 0;
+        pages.scrollTop = offsets.get(k) || 0;
+        if (k === "appearance") preview();
         if (k === "startup" && !$("loginOptions").querySelector("input"))
           loadLogin();
       }
       function preview() {
+        if (!$("sampleRow")) return;
         for (const b of panel.querySelectorAll("[data-theme]"))
           b.classList.toggle(
             "on",
@@ -3894,7 +4302,10 @@
         sample.querySelector("b").classList.toggle("colored", flag("colors"));
         sample.style.fontSize =
           Math.min(175, Math.max(75, +val("scale"))) + "%";
-        sample.style.setProperty("--markSize", val("markSize") + "px");
+        sample.style.setProperty(
+          "--markSize",
+          ($("markSize") ? val("markSize") : u.markSize || 20) + "px",
+        );
       }
       function changed() {
         nav.querySelector('[data-tab="' + tab + '"]').classList.add("dirty");
@@ -3904,14 +4315,13 @@
         if (e.target.id !== "smallTab") changed();
       };
       $("smallTab").onchange = () => openTab(val("smallTab"));
-      for (const b of panel.querySelectorAll("[data-leave]"))
-        b.addEventListener(
-          "click",
-          (e) => {
-            if (!leavePrefs()) e.stopImmediatePropagation();
-          },
-          true,
-        );
+
+      const guard = (e) => {
+        if (e.target.closest("[data-leave]") && !leavePrefs())
+          e.stopImmediatePropagation();
+      };
+      pages.addEventListener("click", guard, true);
+      panel.querySelector(".prefFoot").addEventListener("click", guard, true);
       nav.onclick = (e) => {
         const b = e.target.closest("button");
         if (b) openTab(b.dataset.tab);
@@ -3951,8 +4361,9 @@
         changed();
       };
       openTab(tab);
-      preview();
+      if (!panel.open) panel.showModal();
       function save() {
+        for (const k of ["profile", "appearance", "table", "bell"]) mount(k);
         if (nav.querySelector('[data-tab="startup"].dirty')) {
           openTab("startup");
           return error("Сначала примените автозапуск для этого ПК");
@@ -4039,6 +4450,10 @@
       native("remember", "0");
       native("hide", "false");
       uid = 0;
+      view = null;
+      sortedView = null;
+      firmSource = null;
+      chromeKey = null;
       $("list").innerHTML = "";
       $("who").textContent = "";
       login();
@@ -4050,9 +4465,10 @@
     function sessions() {
       modal(
         "Сеансы",
-        (meta.online || [])
-          .map((a) => "<p>" + esc(a.slice(0, 3).join(" · ")) + "</p>")
-          .join("") +
+        settingsBack +
+          (meta.online || [])
+            .map((a) => "<p>" + esc(a.slice(0, 3).join(" · ")) + "</p>")
+            .join("") +
           '<button onclick="kick(false)">Завершить все мои сеансы</button> ' +
           (uid === 1
             ? '<button onclick="kick(true)">Завершить все сеансы программы</button>'
@@ -4093,7 +4509,7 @@
       }
       modal(
         sections[k],
-        '<p><small>Для всех · избранное ЛПУ только для вашего профиля</small></p><div class=line><button onclick="settings()">← Настройки</button><input id="lookup" class=grow placeholder="Поиск"><button class=primary id="addEntry">＋ Добавить</button></div><div class=directory id="entries"></div>',
+        '<p><small>Для всех · избранное ЛПУ только для вашего профиля</small></p><div class=line><button data-back onclick="returnSettings()">← Настройки</button><input id="lookup" class=grow placeholder="Поиск"><button class=primary id="addEntry">＋ Добавить</button></div><div class=directory id="entries"></div>',
       );
       const refresh = () => directory(k);
       $("addEntry").onclick = () => editEntry(k, "");
@@ -4254,13 +4670,23 @@
     function help() {
       modal(
         "Горячие клавиши",
-        "<pre>F1    Справка\nCtrl + N    Новая запись\nCtrl + Enter    Сохранить\nCtrl + Shift + Enter    Сохранить и добавить ещё\nTab / Shift + Tab    Переход по полям\nCtrl + F    Поиск\nCtrl + M    Только мои\nCtrl + 1 / 2    Очередь / все записи\nCtrl + ,    Настройки\nF5    Обновить\nEsc    Закрыть форму\nCtrl + Q    Выход\n\nНаведите мышь на строку\nF2    Изменить\nCtrl + D    Создать на основании\nCtrl + H    История</pre>",
+        (panel.open && $("prefNav") ? settingsBack : "") +
+          "<pre>F1    Справка\nCtrl + N    Новая запись\nCtrl + Enter    Сохранить\nCtrl + Shift + Enter    Сохранить и добавить ещё\nTab / Shift + Tab    Переход по полям\nCtrl + F    Поиск\nCtrl + M    Только мои\nCtrl + 1 / 2    Очередь / все записи\nCtrl + ,    Настройки\nF5    Обновить\nEsc    Назад или закрыть форму\nCtrl + Q    Выход\n\nНаведите мышь на строку\nF2    Изменить\nCtrl + D    Создать на основании\nCtrl + H    История</pre>",
       );
     }
     document.onkeydown = (e) => {
       let c = e.ctrlKey,
         k = e.code;
       if (!uid) return;
+      // Repeated dialog cancel events can be non-cancelable in WebView2.
+      if (panel.open && k === "Escape" && !e.isComposing) {
+        e.preventDefault();
+        if (panel.inert || e.repeat) return;
+        const back = panel.querySelector("[data-back],#back,#cancelBatch");
+        if (back) back.click();
+        else dismiss();
+        return;
+      }
       if (c && k === "Enter" && $("panel").open) {
         e.preventDefault();
         if (e.shiftKey && $("again")) $("again").click();
@@ -4299,6 +4725,7 @@
         .map((k) => '<option value="' + k + '">' + labels[k] + "</option>")
         .join("");
     document.ondrop = document.ondragover = (e) => e.preventDefault();
+    if (typeof windowHidden === "function") windowHidden().then(trayVisibility);
     poll();
     setInterval(poll, 3500);
   </script>
