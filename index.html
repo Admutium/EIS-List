@@ -766,6 +766,51 @@
     #panel {
       max-height: min(94vh, calc(94vh / var(--dialogScale, 1)));
     }
+    #panel:has(#priorityHint) {
+      max-width: calc(96vw / var(--dialogScale, 1));
+      max-height: calc(94vh / var(--dialogScale, 1));
+    }
+    #priorityHint {
+      background: var(--bar);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px 14px;
+      margin: 0 0 8px;
+      line-height: 1.25;
+      color: var(--sub);
+      overflow-wrap: anywhere;
+    }
+    #priorityHint b,
+    #priorityHint strong {
+      display: block;
+      color: var(--text);
+    }
+    #priorityHint b {
+      font-size: 1.1em;
+    }
+    #priorityHint strong {
+      margin: 4px 0;
+    }
+    #priorityHint p {
+      margin: 4px 0 0;
+    }
+    #priorityHint.side {
+      position: fixed;
+      right: calc(50% + 400px);
+      top: 50%;
+      transform: translateY(-50%);
+      width: 318px;
+      line-height: 1.45;
+      margin: 0;
+      padding: 20px;
+      box-shadow: 0 12px 40px #10203c45;
+    }
+    #priorityHint.side strong {
+      margin: 12px 0;
+    }
+    #priorityHint.side p {
+      margin-top: 12px;
+    }
     #smallTab {
       display: none;
     }
@@ -2959,6 +3004,13 @@
     function openNew() {
       if (uid && !$("panel").open) edit(0);
     }
+    function placePriorityHint() {
+      const hint = $("priorityHint");
+      if (!hint || hint.hidden || !$("panel").open) return;
+      const scale = (me().scale || 100) / 100;
+      hint.classList.toggle("side", innerWidth >= 1470 * scale && innerHeight >= 450 * scale);
+    }
+    window.addEventListener("resize", placePriorityHint);
     function edit(i, clone = false) {
       if (row(i)?.deleted) return;
       let again = false;
@@ -3002,7 +3054,13 @@
           markKeys
             .map((k) => box(k, marks[k] + " " + markNames[k], !fresh && r[k]))
             .join("") +
-          '</div><button id=commonTab class=on onclick="tab(false)">Общий</button> <button id=personalTab onclick="tab(true)">Личный</button><div id=shared><textarea id=comment placeholder="Комментарий для коллег">' +
+          `</div><aside id="priorityHint" role="status" hidden>
+            <b>${marks.urgent} Высокий приоритет</b>
+            <p>Используйте эту отметку только для документов, которые действительно требуют первоочередной выгрузки.</p>
+            <strong>Когда важным отмечен каждый документ, важность теряет смысл.</strong>
+            Избыточное использование приоритета мешает выделить действительно срочные документы среди остальных.
+          </aside>` +
+          '<button id=commonTab class=on onclick="tab(false)">Общий</button> <button id=personalTab onclick="tab(true)">Личный</button><div id=shared><textarea id=comment placeholder="Комментарий для коллег">' +
           esc(fresh ? "" : r.comment) +
           '</textarea></div><div hidden id=privateNote><textarea id=note placeholder="Заметка профиля">' +
           esc(fresh ? "" : r.notes[uid]) +
@@ -3147,6 +3205,13 @@
           );
         presence();
       }
+      $("urgent").onchange = () => {
+        $("priorityHint").hidden = !flag("urgent");
+        placePriorityHint();
+        const hint = $("priorityHint");
+        if (!hint.hidden && !hint.classList.contains("side"))
+          hint.scrollIntoView({ block: "nearest" });
+      };
       $("day").readOnly = true;
       $("day").ondblclick = () => {
         $("day").readOnly = false;
