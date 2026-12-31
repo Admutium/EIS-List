@@ -26,6 +26,7 @@ var page string
 var icon []byte
 var user = windows.NewLazySystemDLL("user32.dll")
 
+//go:uintptrescapes
 func call(name string, args ...uintptr) uintptr {
 	r, _, _ := user.NewProc(name).Call(args...)
 	return r
@@ -75,10 +76,6 @@ func main() {
 		fatal("Требуется Microsoft Edge WebView2 Runtime")
 	}
 	h := uintptr(w.Window())
-	restoreWindow(h)
-	if login == "tray" {
-		call("ShowWindow", h, 0)
-	}
 	w.Bind("loginSettings", loginSettings)
 	w.Bind("setLogin", func(s loginConfig) string {
 		if e := setLogin(s, launcher); e != nil {
@@ -96,8 +93,18 @@ func main() {
 	var hide atomic.Bool
 	windowHidden := func() bool { return call("IsWindowVisible", h) == 0 || call("IsIconic", h) != 0 }
 	w.Bind("windowHidden", windowHidden)
+	w.Bind("windowAction", func(action string) { windowAction(h, action) })
+	w.Bind("windowMaximized", func() bool { return call("IsZoomed", h) != 0 })
+	var maximized bool
 	var prev uintptr
 	prev = call("SetWindowLongPtrW", h, ^uintptr(3), syscall.NewCallback(func(hwnd, msg, wp, lp uintptr) uintptr {
+		if frameMessage(hwnd, msg, wp, lp, mini) {
+			return 0
+		}
+		if msg == 5 && wp != 1 && maximized != (wp == 2) {
+			maximized = wp == 2
+			w.Dispatch(func() { w.Eval("if(typeof frameState==='function')frameState(" + strconv.FormatBool(maximized) + ")") })
+		}
 		// WM_SHOWWINDOW and WM_SIZE also cover hiding to the tray and minimizing.
 		if msg == 24 || msg == 5 && (wp == 1 || wp == 0 || wp == 2) {
 			w.Dispatch(func() {
@@ -113,6 +120,11 @@ func main() {
 		}
 		return call("CallWindowProcW", prev, hwnd, msg, wp, lp)
 	}))
+	call("SetWindowPos", h, 0, 0, 0, 0, 0, 0x37) // SWP_FRAMECHANGED, keep size, position, focus and Z order
+	restoreWindow(h)
+	if login == "tray" {
+		call("ShowWindow", h, 0)
+	}
 	show := func() {
 		w.Dispatch(func() {
 			if call("IsIconic", h) != 0 {
@@ -233,10 +245,10 @@ func main() {
 			if value == "true" {
 				saveWindow()
 				mini = true
-				call("ShowWindow", h, 9)
-				call("SetWindowPos", h, ^uintptr(0), 25, 25, 390, 780, 0)
+				enterMini(h)
 			} else {
-				call("SetWindowPos", h, ^uintptr(1), 25, 25, 1280, 800, 0)
+				call("ShowWindow", h, 9)
+				call("SetWindowPos", h, ^uintptr(1), 0, 0, 0, 0, 3)
 				mini = false
 				restoreWindow(h)
 			}

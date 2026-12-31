@@ -897,6 +897,94 @@
       max-width: 100%;
       overflow-wrap: anywhere;
     }
+    /* The window chrome stays at Windows' scale, independently of table zoom. */
+    header { user-select:none; padding: 9px 144px 9px 12px; gap:9px; min-height:49px; }
+    header .grow { min-width: 24px; align-self: stretch }
+    .frame { position:fixed; top:0; right:0; display:flex; align-items:center;
+      height:46px; z-index:100; user-select:none; zoom:calc(1 / var(--dialogScale,1)); }
+    .frame button { display:grid; place-items:center; border:none; border-radius:0;
+      width:44px; height:100%; padding:0; transition:none; }
+    .frame button:hover { background:color-mix(in srgb,currentColor 12%,transparent) }
+    .frame button[data-win=close]:hover { color:white; background:#c42b38 }
+    .frame svg { width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:1.2 }
+    .frame .restore, .maximized .frame .maximize, .maximized .edge { display:none }
+    .maximized .frame .restore { display:block }
+    .frame .handle { display:none; align-items:center; padding-left:12px; flex:1; height:100%;
+      font-size:12px; font-weight:600; color:var(--sub); letter-spacing:.25px }
+    .edge { position:fixed; z-index:200; }
+    .edge[data-edge=n],.edge[data-edge=s]{left:0;right:0;height:5px;cursor:ns-resize}
+    .edge[data-edge=e],.edge[data-edge=w]{top:0;bottom:0;width:5px;cursor:ew-resize}
+    .edge[data-edge^=n]{top:0}
+    .edge[data-edge^=s]{bottom:0}
+    .edge[data-edge$=w]{left:0}
+    .edge[data-edge$=e]{right:0}
+    .edge[data-edge=nw],.edge[data-edge=se]{width:9px;height:9px;cursor:nwse-resize}
+    .edge[data-edge=ne],.edge[data-edge=sw]{width:9px;height:9px;cursor:nesw-resize}
+    #panel .frame, .compact .frame, .mini .frame {
+      left:0; height:34px; background:var(--bar); border-bottom:1px solid var(--line);
+    }
+    #panel .handle, .compact .handle, .mini .handle { display:flex }
+    #panel[open] { top:calc(34px / var(--dialogScale,1));
+      max-height:calc((96vh - 34px) / var(--dialogScale,1)); }
+    .compact header, body.mini header { padding:calc(34px / var(--dialogScale,1) + 6px) 8px 6px; gap:5px; }
+    .compact header .grow, .mini header .grow { display:none }
+    .compact header button { padding:5px 7px }
+    .mini header { justify-content:space-between }
+    .mini header button { padding:4px 6px }
+    .mini nav input { min-width:0 }
+    .mini footer { padding:6px; font-size:12px; gap:5px }
+    .mini header, .mini nav, .mini footer { zoom:calc(1 / var(--dialogScale,1)); }
+    body.mini header { padding-top:40px }
+    #panel[open] { animation:none; max-width:calc(96vw / var(--dialogScale,1)) }
+    /* Leave room for records even with a large table scale on a small monitor. */
+    .compact body:not(.mini) :is(header,nav,footer) {
+      zoom:min(1,calc(1 / var(--dialogScale,1)));
+      gap:6px;
+      padding-inline:10px;
+    }
+    .compact body:not(.mini) header { padding-top:calc(6px + 34px / min(1,var(--dialogScale,1))) }
+    .compact header #who { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    .compact nav { max-height:105px; overflow:auto; padding-block:6px }
+    .compact nav #q { min-width:160px }
+    .compact footer { font-size:12px }
+    .mini nav #q { min-width:0 }
+    .frame button { flex-shrink:0 }
+    header #who { overflow-wrap:anywhere }
+    header .primary { white-space:nowrap }
+    .numCell {
+      display:inline-grid;
+      grid-template-columns:var(--numberWidth) auto;
+      align-items:center;
+      gap:6px;
+      vertical-align:middle;
+      font-variant-numeric:tabular-nums;
+    }
+    .numCell .digits {overflow-wrap:anywhere; min-width:0}
+    .numCell button.flat {padding:3px;white-space:normal}
+    .numCell [data-viewer]:not(:empty) {display:block}
+    .recordMarks.aligned {
+      display:inline-grid;
+      grid-template-columns:repeat(var(--markCols),var(--markSize,20px));
+      grid-template-rows:repeat(var(--markRows,1),var(--markSize,20px));
+      margin:0;
+      align-items:center;
+      vertical-align:middle;
+    }
+    #list article .aligned {margin-left:6px}
+    #list td.actions .aligned {margin-right:5px}
+    #list .narrow :is(th,td):not(.spacer td) {padding-inline:7px; font-size:14px}
+    #list .narrow th {font-size:13px}
+    #list .medium :is(th,td) {padding-inline:9px}
+    #list :is(.medium,.narrow) .actions button {padding:4px 5px}
+    #list .actions .compactDone {
+      min-width:32px; height:30px; vertical-align:middle;
+      font-size:18px; font-weight:600; line-height:1;
+    }
+    #list .actions .compactDone[disabled] {opacity:.65}
+    #list .actions .shortStatus {margin-right:4px;color:var(--accent)}
+    .markOptions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px;padding-block:12px}
+    .markOptions label {display:flex;align-items:center;gap:7px}
+    #markSample {padding:10px;background:var(--bg);border-radius:8px;display:grid;gap:8px;overflow:auto}
   </style>
   <svg width="0" height="0" style="position: absolute" aria-hidden="true">
     <defs>
@@ -1372,6 +1460,62 @@
       check = (v) => (v ? " checked" : ""),
       val = (id) => $(id).value.trim(),
       flag = (id) => $(id).checked;
+    const frameHTML = `<div class="frame">
+      <span class="handle">ЕИС-Лист</span>
+      <button data-win="minimize" title="Свернуть"><svg viewBox="0 0 16 16"><path d="M2 8.5h12"/></svg></button>
+      <button data-win="maximize" title="Развернуть"><svg viewBox="0 0 16 16">
+        <rect class="maximize" x="2.5" y="2.5" width="11" height="11" rx="1"/>
+        <path class="restore" d="M5 5V2.5h8.5V11H11M2.5 5H11v8.5H2.5Z"/></svg></button>
+      <button data-win="close" title="Закрыть окно"><svg viewBox="0 0 16 16"><path d="M2.5 2.5l11 11m0-11-11 11"/></svg></button>
+      ${["n","s","e","w","nw","ne","sw","se"].map(side=>`<i class="edge" data-edge="${side}"></i>`).join("")}
+    </div>`;
+    function frameState(maximized) {
+      document.documentElement.classList.toggle("maximized", maximized);
+      for (const b of document.querySelectorAll('[data-win="maximize"]'))
+        b.title = maximized ? "Восстановить" : "Развернуть";
+    }
+    function addFrame(parent) {
+      parent.insertAdjacentHTML("beforeend",frameHTML);
+      const frame = parent.lastElementChild;
+      for (const b of frame.querySelectorAll("button"))
+        b.onclick = () => windowAction(b.dataset.win);
+      frameState(document.documentElement.classList.contains("maximized"));
+    }
+    addFrame(document.body);
+    if (typeof windowMaximized === "function") windowMaximized().then(frameState);
+    const frameLayout = () => document.documentElement.classList.toggle("compact",
+      innerWidth < 1170 * (parseFloat(document.body.style.getPropertyValue("--dialogScale")) || 1));
+    new ResizeObserver(frameLayout).observe(document.body);
+    window.addEventListener("resize",frameLayout);
+    frameLayout();
+
+    // Wait for actual motion so two stationary clicks can still maximize.
+    let dragStart;
+    function captionTarget(t) {
+      return t.closest("header,.handle") && !t.closest("button,label,input,select,a");
+    }
+    document.addEventListener("mousedown", e => {
+      dragStart = null;
+      if (e.button !== 0) return;
+      if (e.target.dataset.edge) {
+        e.preventDefault();
+        windowAction(e.target.dataset.edge);
+      } else if (captionTarget(e.target)) {
+        e.preventDefault();
+        dragStart = [e.clientX,e.clientY];
+      }
+    },true);
+    document.addEventListener("mousemove", e => {
+      if (!(e.buttons & 1)) dragStart = null;
+      if (dragStart && Math.hypot(e.clientX-dragStart[0], e.clientY-dragStart[1]) >= 3) {
+        dragStart = null;
+        windowAction("move");
+      }
+    });
+    document.addEventListener("mouseup", () => dragStart = null);
+    document.addEventListener("dblclick", e => {
+      if (e.button === 0 && captionTarget(e.target)) windowAction("maximize");
+    });
     function icon(k, title = "") {
       const image = `<svg class="uiIcon ico-${k}" aria-hidden="true"><use href="#ui-${k}"/></svg>`;
       return title
@@ -1471,6 +1615,7 @@
         html +
         "<div class=error id=err></div>";
       $("panel").onsave = save;
+      addFrame($("panel"));
       if (!$("panel").open) $("panel").showModal();
     }
     function dismiss() {
@@ -1967,6 +2112,46 @@
         `<svg class="record-mark mark-${k}" role="img" aria-label="${markNames[k]}"><title>${markNames[k]}</title><use href="#mark-${k}"/></svg>`,
       ]),
     );
+    const markerNames = {...markNames, comment:"Общий комментарий", note:"Личная заметка"};
+    const markerKeys = Object.keys(markerNames);
+    const markerIcons = {...marks, comment:icon("chat",markerNames.comment), note:icon("note",markerNames.note)};
+    function density(u) {
+      const room = innerWidth * 100 / (u.scale || 100);
+      return room < 1120 ? "narrow" : room < 1450 ? "medium" : "wide";
+    }
+    function markerLayout(u, digits, size, requested) {
+      const keys = markerKeys.filter(k=>!u.hiddenMarks?.includes(k));
+      const step = Number(u.markSize || 20) + 4;
+      const number = digits * 9 + (u.copyButtons ? 36 : 0);
+      const base = number + 31;
+      const double = u.markLayout === "two" || (u.markLayout !== "one" &&
+        (requested ? requested < base + step * keys.length : size === "narrow"));
+      const cols = Math.ceil(keys.length / (double ? 2 : 1));
+      // Each visible type owns a slot. Empty slots need no placeholder nodes.
+      const slots = keys.map((k,i) => {
+        const area = (1 + Math.floor(i / cols)) + "/" + (1 + i % cols);
+        return markerIcons[k].replace(" ", ' style="grid-area:' + area + '" ');
+      });
+      return { keys, slots, cols, number, width: base + cols * step };
+    }
+    function markerGrid(layout,r) {
+      if (!layout.cols) return "";
+      let html = "";
+      for (let i=0; i<layout.keys.length; i++) {
+        const k = layout.keys[i];
+        if (k === "note" ? r.notes?.[uid] : r[k]) html += layout.slots[i];
+      }
+      return html ? '<span class="recordMarks aligned">' + html + '</span>' : "";
+    }
+    function longestNumber(rows) {
+      let n = 5;
+      for (const r of rows) n = Math.max(n,String(r.num).length);
+      return Math.min(20,n);
+    }
+    let lastDensity;
+    window.addEventListener("resize", () => {
+      if (uid && !mini && lastDensity !== density(me())) draw();
+    });
     const triStateMarks = ["scan", "eisDraft"];
     function switchTheme() {
       commit((d) => {
@@ -1979,17 +2164,17 @@
       event.preventDefault();
       let cell = event.target.parentNode,
         x = event.clientX,
-        w = cell.offsetWidth;
+        w = cell.offsetWidth, requested = w;
       document.onmousemove = (e) => {
-        cell.style.width = cell.style.minWidth =
-          Math.min(
-            600,
-            Math.max(55, w + (e.clientX - x) / (me().scale / 100)),
-          ) + "px";
+        requested = Math.round(Math.min(600, Math.max(55,
+          w + (e.clientX - x) / (me().scale / 100))));
+        cell.style.width = cell.style.minWidth = requested + "px";
       };
       document.onmouseup = () => {
         document.onmousemove = document.onmouseup = null;
-        let width = cell.offsetWidth;
+        // Browsers distribute spare space between columns. Use the drag
+        // distance for auto layout even if the table has excess width.
+        let width = k === "num" ? requested : cell.offsetWidth;
         if (width === w) return;
         commit((d) => {
           let u = d.users[uid - 1];
@@ -2258,6 +2443,9 @@
         mini,
         large,
         me().tight,
+        me().markSize,
+        me().hiddenMarks,
+        me().markLayout,
         me().scale,
         uid,
       ]);
@@ -2461,6 +2649,9 @@
         (k) => showAll || !["by", "when"].includes(k),
       );
       if (!cols.length) cols = ["num"];
+      const size = lastDensity = density(u);
+      const compact = size !== "wide" && !mini;
+      const layout = markerLayout(u, longestNumber(rows), mini ? "narrow" : size, mini ? 0 : Number(u.widths?.num));
       const widths = {
         created: 155,
         day: 120,
@@ -2474,14 +2665,18 @@
         by: 130,
         when: 155,
       };
-      const width = (k) =>
-        Math.min(600, Math.max(55, Number(u.widths?.[k]) || widths[k]));
-      const actionWidth =
-        (showAll ? 315 : 255) + (cols.includes("num") ? 0 : 170);
-      const fixed = rows.length > 100;
-      const head = fixed
-        ? `<table class="windowed" style="min-width:${cols.reduce((n, k) => n + width(k), actionWidth)}px">`
-        : "<table>";
+      if (size === "narrow")
+        Object.assign(widths,{created:106,firm:80,lpu:190,contract:92,manager:106,author:96});
+      else if (compact)
+        Object.assign(widths,{created:130,firm:112,lpu:210,contract:110,manager:120,author:115});
+      widths.num = layout.width;
+      const width = k => Math.min(600, Math.max(k==="num" ? layout.width : 55,
+        Number(u.widths?.[k]) || widths[k]));
+      const actionWidth = (compact ? (showAll ? 152 : 126) : (showAll ? 345 : 265)) +
+        (cols.includes("num") ? 0 : layout.width - layout.number + 20);
+      const fixed = rows.length > 100 || compact;
+      const vars = `--numberWidth:${layout.number}px;--markCols:${layout.cols || 1};--markRows:${layout.keys.length > layout.cols ? 2 : 1};`;
+      const head = `<table class="${size} ${fixed ? 'windowed' : ''}" style="${vars}min-width:${cols.reduce((n,k)=>n+width(k),actionWidth)}px">`;
       let html = mini
         ? ""
         : head +
@@ -2493,7 +2688,7 @@
                 k +
                 '" title="Перетащите для перемещения, нажмите для сортировки" style="' +
                 (fixed ? "width:" : "min-width:") +
-                (fixed ? width(k) : u.widths?.[k] || (k === "firm" ? 135 : 0)) +
+                (fixed || k==="num" ? width(k) : u.widths?.[k] || (k === "firm" ? 135 : 0)) +
                 'px" onclick="order(\'' +
                 k +
                 "')\">" +
@@ -2525,15 +2720,8 @@
       function renderRow(r) {
         if (r.heading) return r.heading;
         let i = r.id,
-          icons =
-            '<span data-viewer="' +
-            i +
-            '"></span>' +
-            "<span class=recordMarks>" +
-            markKeys.map((k) => (r[k] ? marks[k] : "")).join("") +
-            (r.comment ? icon("chat", "Общий комментарий") : "") +
-            (r.notes[uid] ? icon("note", "Личная заметка") : "") +
-            "</span>";
+          viewer = '<span data-viewer="' + i + '"></span>',
+          icons = markerGrid(layout,r);
         const rowClass = r.by
           ? ' class="uploaded"'
           : r.urgent
@@ -2541,15 +2729,16 @@
             : "";
         let actions =
           folderButton(r) +
-          (r.by ? '<span class="status">✓ Выгружено</span>' : "") +
+          (r.by ? (compact ? '<span class="shortStatus" title="Выгружено">✓</span>' : '<span class="status">✓ Выгружено</span>') : "") +
           '<button data-save="' +
           i +
           '" ' +
           (savingRows.has(i) ? "disabled" : "") +
-          ' class=done onclick="event.stopPropagation();toggle(' +
+          (compact ? ' class="done compactDone" title="' + (r.by ? 'Вернуть в очередь' : 'Отметить выгрузку') + '" aria-label="' + (r.by ? 'Вернуть в очередь' : 'Отметить выгрузку') + '"' : ' class=done') +
+          ' onclick="event.stopPropagation();toggle(' +
           i +
           ')">' +
-          (savingRows.has(i)
+          (compact ? (savingRows.has(i) ? "…" : r.by ? "↶" : "✓") : savingRows.has(i)
             ? "Сохранение…"
             : r.by
               ? "↶ В очередь"
@@ -2576,8 +2765,8 @@
             ')"><b>' +
             badge(r.firm) +
             " · " +
-            copy("num") +
-            icons +
+            copy("num") + viewer +
+            '<span style="' + vars + '">' + icons + '</span>' +
             "</b><br>" +
             esc(r.lpu) +
             " " +
@@ -2604,7 +2793,7 @@
               (k) =>
                 "<td>" +
                 (k === "num"
-                  ? copy(k) + icons
+                  ? '<span class=numCell><span class=digits>' + copy(k) + viewer + '</span>' + icons + '</span>'
                   : k === "contract"
                     ? copy(k)
                     : k === "firm"
@@ -2624,7 +2813,7 @@
             )
             .join("") +
           "<td class=actions>" +
-          (cols.includes("num") ? "" : icons) +
+          (cols.includes("num") ? "" : viewer + icons) +
           actions +
           "</td></tr>"
         );
@@ -2660,6 +2849,7 @@
     }
     function miniMode() {
       mini = !mini;
+      $("miniToggle").title = mini ? "Обычное окно" : "Мини-режим поверх окон";
       native("mini", String(mini));
       draw();
     }
@@ -2821,12 +3011,6 @@
           w =
             measure(k === "num" ? r.num : contract(r)) +
             (u.copyButtons ? 34 : 0);
-          if (k === "num")
-            w +=
-              (markKeys.filter((key) => r[key]).length +
-                Number(!!r.comment) +
-                Number(!!r.notes[uid])) *
-              ((u.markSize || 20) + 4);
         } else w = measure(get(r, k));
         max = Math.max(max, w + 32);
         if (max >= 600) return 600;
@@ -2834,6 +3018,10 @@
       return Math.ceil(max);
     }
     function measuredWidth(th) {
+      if (th.dataset.col === "num" && view) {
+        const u = $("panel").open && $("markSize") ? tablePreviewOptions() : me();
+        return markerLayout(u,longestNumber(view.rows),density(u),0).width;
+      }
       let width = 0;
       const probe = document.createElement("table");
       probe.style.cssText =
@@ -3609,7 +3797,7 @@
       )) {
         button.closest("tr,article").rowSource = null;
         button.disabled = true;
-        button.textContent = "Сохранение…";
+        button.textContent = button.classList.contains("compactDone") ? "…" : "Сохранение…";
       }
       return commit(
         (d) => {
@@ -4204,6 +4392,14 @@
         confirm("Закрыть настройки без сохранения изменений?")
       );
     }
+    function tablePreviewOptions() {
+      return {
+        scale:$("scale") ? +val("scale") : me().scale,
+        markLayout:val("markLayout"), markSize:+val("markSize"),
+        copyButtons:flag("copyButtons"),
+        hiddenMarks:markerKeys.filter(k=>!flag("visible-"+k))
+      };
+    }
     function settings() {
       const u = me(),
         personal = "Мой профиль · на всех компьютерах",
@@ -4250,7 +4446,12 @@
           personal,
           () => `
         ${toggle("startMine", "Только мои при запуске", u.mine)}${toggle("copyButtons", "Кнопки копирования номеров")}
-        <p>${choice("markSize", "Значки УПД", { 16: "16 px", 20: "20 px", 24: "24 px" }, u.markSize || 20)}</p>
+        <h3>Значки УПД</h3>
+        <div class=line>${choice("markLayout","Расположение",{auto:"Автоматически",one:"В один ряд",two:"В два ряда"},u.markLayout || "auto")}
+        ${choice("markSize", "Размер", { 16: "16 px", 20: "20 px", 24: "24 px" }, u.markSize || 20)}</div>
+        <div class=markOptions>${markerKeys.map(k=>box("visible-"+k,markerIcons[k]+" "+markerNames[k],!u.hiddenMarks?.includes(k))).join("")}</div>
+        <div id=markSample></div>
+        <small>Скрытые значки не занимают места. Сами отметки сохраняются в карточке УПД.</small>
         <div class=line>${choice("prefSort", "Сортировка", Object.fromEntries(columnKeys.map((k) => [k, labels[k]])), sort)}
         ${choice("prefDir", "Порядок", { 1: "По возрастанию", "-1": "По убыванию" }, dir)}
         <label>Группа <select id=prefGroup>${$("group").innerHTML}</select></label></div>
@@ -4348,11 +4549,21 @@
           $("page-" + b.dataset.tab).hidden = !selected;
         }
         pages.scrollTop = offsets.get(k) || 0;
-        if (k === "appearance") preview();
+        if (k === "appearance" || k === "table") preview();
         if (k === "startup" && !$("loginOptions").querySelector("input"))
           loadLogin();
       }
       function preview() {
+        if ($("markSample")) {
+          const opts = tablePreviewOptions();
+          const l = markerLayout(opts,5,density(opts),+val("width-num"));
+          const sample = $("markSample");
+          sample.style.cssText = `--markCols:${l.cols || 1};--markRows:${l.keys.length > l.cols ? 2 : 1};--markSize:${opts.markSize}px;--numberWidth:${l.number}px`;
+          sample.innerHTML = ["2381","600","45"].map((n,i)=>{
+            const r = {urgent:i!==1,close:i!==2,scan:i!==1,eisDraft:!i,comment:i!==2,notes:{[uid]:!i}};
+            return `<div class=numCell><span>${n}</span>${markerGrid(l,r)}</div>`;
+          }).join("");
+        }
         if (!$("sampleRow")) return;
         for (const b of panel.querySelectorAll("[data-theme]"))
           b.classList.toggle(
@@ -4422,10 +4633,13 @@
           $("startMine").checked = uid !== 1;
           $("copyButtons").checked = false;
           $("markSize").value = "20";
+          $("markLayout").value = "auto";
+          for (const k of markerKeys) $("visible-"+k).checked = true;
         } else return;
         changed();
       };
       openTab(tab);
+      addFrame(panel);
       if (!panel.open) panel.showModal();
       function save() {
         for (const k of ["profile", "appearance", "table", "bell"]) mount(k);
@@ -4465,6 +4679,8 @@
           sort: val("prefSort"),
           dir: +val("prefDir"),
           markSize: +val("markSize"),
+          markLayout: val("markLayout"),
+          hiddenMarks: tablePreviewOptions().hiddenMarks,
           columns,
           widths,
           customColumns: true,

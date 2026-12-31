@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var version = "v0.1.12"
+var version = "v0.1.13"
 var cache string
 
 const repo = "Admutium/EIS-List"
